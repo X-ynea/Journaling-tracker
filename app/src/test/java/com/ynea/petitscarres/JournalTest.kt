@@ -187,7 +187,7 @@ class JournalTest {
         }
     }
 
-    @Test fun `la petite case alerte tant qu'un theme manque`() {
+    @Test fun `la petite case alerte tant que rien n'est enregistre`() {
         val (a, b) = templates()
         app.journal.save(a)
         app.journal.save(b)
@@ -199,7 +199,7 @@ class JournalTest {
             shoot(view, name)
             return view.findViewById<View>(R.id.day).contentDescription.toString()
         }
-        app.journal.color(a.id, today, a.levels[0].id)
+        app.journal.color(a.id, today.minusDays(1), a.levels[0].id)
         assertTrue(state("jour-a-faire").startsWith("Journée à enregistrer"))
         app.journal.color(b.id, today, b.levels[0].id)
         assertEquals("Ouvrir le journal", state("jour-fait"))

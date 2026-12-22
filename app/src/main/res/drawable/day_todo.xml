@@ -4,7 +4,10 @@
     android:height="64dp"
     android:viewportWidth="64"
     android:viewportHeight="64">
-    <path android:fillColor="#3F9BD8" android:pathData="M14,2h36a12,12 0,0 1,12 12v36a12,12 0,0 1,-12 12h-36a12,12 0,0 1,-12 -12v-36a12,12 0,0 1,12 -12z" />
-    <path android:strokeColor="#FBF6EC" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M32,17v18" />
-    <path android:strokeColor="#FBF6EC" android:strokeWidth="7.5" android:strokeLineCap="round" android:pathData="M32,47v0.01" />
+    <path android:fillColor="#3F9BD8" android:pathData="M15,12h30a11,11 0,0 1,11 11v30a11,11 0,0 1,-11 11h-30a11,11 0,0 1,-11 -11v-30a11,11 0,0 1,11 -11z" />
+    <!-- Liseré clair pour que le rouge ressorte sur le bleu. -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="13" android:strokeLineCap="round" android:pathData="M53,7v12" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="13" android:strokeLineCap="round" android:pathData="M53,29v0.01" />
+    <path android:strokeColor="#E5322D" android:strokeWidth="7.5" android:strokeLineCap="round" android:pathData="M53,7v12" />
+    <path android:strokeColor="#E5322D" android:strokeWidth="8" android:strokeLineCap="round" android:pathData="M53,29v0.01" />
 </vector>
