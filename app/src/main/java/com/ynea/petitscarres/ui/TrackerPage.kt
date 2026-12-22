@@ -110,13 +110,13 @@ fun TrackerPage(
         Row {
             YearGrid(tracker, year, today, onDay, Modifier.size(cell * 12 + gutter, cell * 31 + 17.dp))
             Column(
-                Modifier.weight(1f).height(cell * 31 + 17.dp).padding(start = 14.dp, top = 17.dp),
+                Modifier.weight(1f).height(cell * 31 + 17.dp).padding(start = 10.dp, top = 17.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 tracker.levels.forEach { level ->
                     Row {
                         Swatch(level.color, 18.dp)
-                        Column(Modifier.padding(start = 8.dp)) {
+                        Column(Modifier.padding(start = 6.dp)) {
                             Text(level.label, style = LegendStyle)
                             val days = tracker.countOf(level.id, year)
                             if (days > 0) {
