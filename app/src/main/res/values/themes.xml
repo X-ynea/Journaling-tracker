@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="desk">#5E7F7C</color>
+    <color name="paper">#FBF6EC</color>
+    <color name="ink">#45383A</color>
+    <style name="Theme.PetitsCarres" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/desk</item>
+    </style>
+</resources>

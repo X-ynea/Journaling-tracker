@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Petits Carrés</string>
+    <string name="widget_name">Une page du journal</string>
+    <string name="widget_description">Ton année en couleurs, et la case du jour à colorier sans ouvrir l\'app.</string>
+    <string name="widget_empty">Ouvre ton journal pour créer une première page</string>
+</resources>
