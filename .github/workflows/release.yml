@@ -1,0 +1,63 @@
+name: Release
+
+# Publie une release quand versionName change dans app/build.gradle.kts.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  release:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Chercher si cette version est déjà publiée
+        id: version
+        run: |
+          version=$(sed -n 's/.*versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          test -n "$version"
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$tags"; then new=false; else new=true; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "Version $version, à publier : $new"
+
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Tester
+        if: steps.version.outputs.new == 'true'
+        run: ./gradlew testDebugUnitTest --console=plain
+
+      - name: Compiler l'APK
+        if: steps.version.outputs.new == 'true'
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            export SIGNING_KEYSTORE="$RUNNER_TEMP/release.keystore"
+            base64 -d <<< "$SIGNING_KEYSTORE_BASE64" > "$SIGNING_KEYSTORE"
+          fi
+          ./gradlew assembleRelease --console=plain --no-configuration-cache
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/PetitsCarres.apk"
+
+      - name: Publier
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "$RUNNER_TEMP/PetitsCarres.apk" \
+            --target "$GITHUB_SHA" --title "Petits Carrés $VERSION" --notes-file RELEASE_NOTES.md

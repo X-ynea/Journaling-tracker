@@ -26,11 +26,20 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // Clé privée, fournie par les secrets GitHub quand ils existent (voir README).
+        System.getenv("SIGNING_KEYSTORE")?.let { path ->
+            create("private") {
+                storeFile = file(path)
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "release"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("private") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
