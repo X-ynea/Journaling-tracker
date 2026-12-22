@@ -18,12 +18,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.ynea.petitscarres.data.JournalStore
 import com.ynea.petitscarres.data.Level
 import com.ynea.petitscarres.data.templates
 import com.ynea.petitscarres.render.GridLayout
+import com.ynea.petitscarres.widget.DayWidget
 import com.ynea.petitscarres.widget.TrackerWidget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -115,7 +117,7 @@ class JournalTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.shoot("1-vide")
             compose.onNodeWithText("Partir d'une page vierge").performClick()
-            compose.onNodeWithText("Sujet de la page").performTextInput("Mes siestes")
+            compose.onNodeWithText("Nom du thème").performTextInput("Mes siestes")
             scenario.shoot("2-editeur")
             compose.onAllNodes(hasContentDescription("Couleur de cette réponse"))[0].performClick()
             compose.waitForIdle()
@@ -142,26 +144,65 @@ class JournalTest {
         }
     }
 
-    @Test fun `glisser entre les pages`() {
+    @Test fun `accueil puis boucle entre les themes`() {
         seed()
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.shoot("3-page")
-            val grid = compose.onNode(hasContentDescription("Grille", substring = true))
-            grid.performTouchInput {
-                down(centerRight)
-                repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-width * 0.05f, 0f)) }
-            }
+        val extra = templates()[3]
+        app.journal.save(extra)
+        fun swipe(left: Boolean, expected: String) {
+            compose.onAllNodes(hasContentDescription("Grille", substring = true))[0]
+                .performTouchInput { if (left) swipeLeft() else swipeRight() }
             compose.waitForIdle()
-            scenario.shoot("4-glisse")
-            compose.onAllNodes(hasContentDescription("Grille", substring = true))[1].performTouchInput { cancel() }
-            compose.waitForIdle()
-            compose.onNode(hasContentDescription("Grille", substring = true)).performTouchInput { swipeLeft() }
-            scenario.shoot("5-page2")
-            compose.onNode(hasContentDescription("Grille", substring = true)).performTouchInput { swipeLeft() }
-            compose.waitForIdle()
-            compose.onNodeWithText("Est-ce que j'ai pleuré ?").assertIsDisplayed()
-            scenario.shoot("6-page3")
+            compose.onNodeWithText(expected).assertIsDisplayed()
         }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.shoot("0-accueil")
+            compose.onNodeWithText("Mon humeur").performClick()
+            scenario.shoot("3-page")
+            swipe(left = false, "Mes nuits")
+            swipe(left = true, "Mon humeur")
+            swipe(left = true, "Envies de démissionner")
+            scenario.shoot("5-page2")
+            swipe(left = true, "Est-ce que j'ai pleuré ?")
+            swipe(left = true, "Mes nuits")
+            swipe(left = true, "Mon humeur")
+            compose.onNodeWithContentDescription("Retour à l'accueil").performClick()
+            compose.onNodeWithText("Ajouter un thème").performClick()
+            scenario.shoot("6-nouveau")
+            compose.onNodeWithText("Nouveau thème").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Retour à l'accueil").performClick()
+
+            // Réordonner garde le thème affiché ; le supprimer ramène à l'accueil.
+            compose.onNodeWithText("Mes nuits").performClick()
+            compose.onNodeWithContentDescription("Options du thème").performClick()
+            compose.onNodeWithText("Déplacer avant").performClick()
+            compose.waitForIdle()
+            assertEquals(2, app.journal.trackers.value.indexOfFirst { it.id == extra.id })
+            compose.onNodeWithText("Mes nuits").assertIsDisplayed()
+            compose.onNodeWithText("3 sur 4").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Options du thème").performClick()
+            compose.onNodeWithText("Supprimer le thème").performClick()
+            compose.onNodeWithText("Supprimer le thème").performClick()
+            compose.onNodeWithText("Mon journal").assertIsDisplayed()
+            assertNull(app.journal.find(extra.id))
+        }
+    }
+
+    @Test fun `la petite case alerte tant qu'un theme manque`() {
+        val (a, b) = templates()
+        app.journal.save(a)
+        app.journal.save(b)
+        fun state(name: String): String {
+            val view = DayWidget.build(app).apply(app, FrameLayout(app))
+            val size = View.MeasureSpec.makeMeasureSpec(140, View.MeasureSpec.EXACTLY)
+            view.measure(size, size)
+            view.layout(0, 0, 140, 140)
+            shoot(view, name)
+            return view.findViewById<View>(R.id.day).contentDescription.toString()
+        }
+        app.journal.color(a.id, today, a.levels[0].id)
+        assertTrue(state("jour-a-faire").startsWith("Journée à enregistrer"))
+        app.journal.color(b.id, today, b.levels[0].id)
+        assertEquals("Ouvrir le journal", state("jour-fait"))
     }
 
     @Test fun `le widget colorie aujourd'hui et rappuyer efface`() {

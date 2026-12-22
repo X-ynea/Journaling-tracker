@@ -12,8 +12,8 @@ android {
         applicationId = "com.ynea.petitscarres"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2"
     }
 
     // Clé de debug versionnée exprès : toutes les APK ont la même signature, donc une

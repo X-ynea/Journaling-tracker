@@ -39,6 +39,8 @@ import java.util.Locale
 
 private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)
 
+fun dayName(day: LocalDate): String = day.format(DAY).replaceFirstChar { it.uppercase() }
+
 @Composable
 fun DaySheet(
     tracker: Tracker,
@@ -77,7 +79,7 @@ fun DayChoices(
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                day.format(DAY).replaceFirstChar { it.uppercase() },
+                dayName(day),
                 style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
             )
             Text(if (day == today) "Aujourd'hui" else "${day.year}", color = InkSoft)

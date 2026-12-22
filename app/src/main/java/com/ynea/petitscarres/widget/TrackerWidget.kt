@@ -19,7 +19,6 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
 import android.widget.RemoteViews
-import com.ynea.petitscarres.MainActivity
 import com.ynea.petitscarres.R
 import com.ynea.petitscarres.data.Tracker
 import com.ynea.petitscarres.journal
@@ -34,8 +33,7 @@ import kotlin.math.min
 private fun prefs(context: Context) = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
 class TrackerWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        ids.forEach { refresh(context, manager, it) }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refreshWidgets(context)
 
     override fun onAppWidgetOptionsChanged(
         context: Context, manager: AppWidgetManager, id: Int, options: Bundle,
@@ -53,12 +51,6 @@ class TrackerWidget : AppWidgetProvider() {
             refresh(context, AppWidgetManager.getInstance(context), widgetId)
         }
 
-        fun refreshAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context) ?: return
-            manager.getAppWidgetIds(ComponentName(context, TrackerWidget::class.java))
-                .forEach { refresh(context, manager, it) }
-        }
-
         /** Propose au lanceur d'épingler un widget pour cette page. Faux si non pris en charge. */
         fun requestPin(context: Context, trackerId: String): Boolean {
             val manager = AppWidgetManager.getInstance(context)
@@ -72,7 +64,7 @@ class TrackerWidget : AppWidgetProvider() {
             return manager.requestPinAppWidget(ComponentName(context, TrackerWidget::class.java), null, done)
         }
 
-        private fun refresh(context: Context, manager: AppWidgetManager, id: Int) {
+        internal fun refresh(context: Context, manager: AppWidgetManager, id: Int) {
             val options = manager.getAppWidgetOptions(id)
             val portrait = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
             val w = options.getInt(
@@ -102,7 +94,7 @@ class TrackerWidget : AppWidgetProvider() {
                 R.id.page,
                 drawPage(context, tracker, today, max(widthDp - 20, 80), max(heightDp - 62, 50)),
             )
-            views.setContentDescription(R.id.page, "${tracker.title}, ouvrir la page")
+            views.setContentDescription(R.id.page, "${tracker.title}, ouvrir le thème")
             val current = tracker.levelOn(today)
             tracker.levels.take(MAX_SWATCHES).forEach { level ->
                 val selected = level.id == current?.id
@@ -122,14 +114,6 @@ class TrackerWidget : AppWidgetProvider() {
                 views.addView(R.id.swatches, swatch)
             }
             return views
-        }
-
-        private fun openApp(context: Context, trackerId: String?): PendingIntent {
-            // Une Uri distincte par page, sinon tous les widgets partageraient le même PendingIntent.
-            val intent = MainActivity.intent(context, trackerId).setData(Uri.parse("carres:page/$trackerId"))
-            return PendingIntent.getActivity(
-                context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
         }
 
         private fun drawPage(context: Context, tracker: Tracker, today: LocalDate, wDp: Int, hDp: Int): Bitmap {
@@ -192,6 +176,7 @@ class TrackerWidget : AppWidgetProvider() {
 
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == NEW_DAY) return refreshWidgets(context)
         val trackerId = intent.getStringExtra(TRACKER) ?: return
         when (intent.action) {
             COLOR -> {
@@ -200,7 +185,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 val already = context.journal.find(trackerId)?.entries?.get(today) == levelId
                 // Rappuyer sur la couleur choisie efface la case.
                 context.journal.color(trackerId, today, if (already) null else levelId)
-                TrackerWidget.refreshAll(context)
+                refreshWidgets(context)
             }
             PINNED -> {
                 val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
@@ -212,6 +197,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
     companion object {
         private const val COLOR = "com.ynea.petitscarres.COLOR"
         private const val PINNED = "com.ynea.petitscarres.PINNED"
+        private const val NEW_DAY = "com.ynea.petitscarres.NEW_DAY"
         private const val TRACKER = "tracker"
         private const val LEVEL = "level"
 
@@ -219,6 +205,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
             Intent(context, WidgetActionReceiver::class.java).setAction(COLOR)
                 .setData(Uri.parse("carres:color/$trackerId/$levelId"))
                 .putExtra(TRACKER, trackerId).putExtra(LEVEL, levelId)
+
+        fun newDay(context: Context): Intent =
+            Intent(context, WidgetActionReceiver::class.java).setAction(NEW_DAY)
 
         fun pinned(context: Context, trackerId: String): Intent =
             Intent(context, WidgetActionReceiver::class.java).setAction(PINNED)

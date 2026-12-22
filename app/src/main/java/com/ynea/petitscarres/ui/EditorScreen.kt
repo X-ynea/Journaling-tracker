@@ -75,7 +75,7 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(Icons.Default.Close, "Fermer sans enregistrer") }
                 Text(
-                    if (isNew) "Nouvelle page" else "Modifier la page",
+                    if (isNew) "Nouveau thème" else "Modifier le thème",
                     Modifier.weight(1f).padding(start = 6.dp),
                     style = MaterialTheme.typography.headlineMedium,
                 )
@@ -87,7 +87,7 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
                 val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 OutlinedTextField(
                     page.title, { page = page.copy(title = it) }, Modifier.fillMaxWidth(),
-                    label = { Text("Sujet de la page") }, singleLine = true, keyboardOptions = sentences,
+                    label = { Text("Nom du thème") }, singleLine = true, keyboardOptions = sentences,
                 )
                 Heading("Couleurs")
                 page.levels.forEach { level ->

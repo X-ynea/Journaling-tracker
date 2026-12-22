@@ -31,9 +31,9 @@ fun Swatch(color: Int, size: Dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size).background(Color(color), shape).border(1.dp, edge, shape))
 }
 
-/** Une page résumée en une ligne : dessin, titre, couleurs. */
+/** Un thème résumé en une ligne : dessin, titre, couleurs, et [end] à droite. */
 @Composable
-fun TrackerRow(tracker: Tracker, onClick: () -> Unit) = Surface(
+fun TrackerRow(tracker: Tracker, end: @Composable () -> Unit = {}, onClick: () -> Unit) = Surface(
     onClick = onClick,
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(16.dp),
@@ -45,7 +45,7 @@ fun TrackerRow(tracker: Tracker, onClick: () -> Unit) = Surface(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DoodleIcon(tracker.doodle, Modifier.size(38.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 tracker.title, style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -54,5 +54,6 @@ fun TrackerRow(tracker: Tracker, onClick: () -> Unit) = Surface(
                 tracker.levels.take(10).forEach { Swatch(it.color, 14.dp) }
             }
         }
+        end()
     }
 }

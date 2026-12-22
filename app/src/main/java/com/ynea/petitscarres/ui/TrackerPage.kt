@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
@@ -62,6 +63,7 @@ fun TrackerPage(
     today: LocalDate,
     canMoveLeft: Boolean,
     canMoveRight: Boolean,
+    onHome: () -> Unit,
     onYear: (Int) -> Unit,
     onDay: (LocalDate) -> Unit,
     onEdit: () -> Unit,
@@ -82,6 +84,9 @@ fun TrackerPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            IconButton(onHome, Modifier.align(Alignment.CenterStart)) {
+                Icon(Icons.AutoMirrored.Default.ArrowBack, "Retour à l'accueil")
+            }
             Text(
                 tracker.title,
                 Modifier.align(Alignment.Center).padding(horizontal = 50.dp),
@@ -187,15 +192,15 @@ private fun PageMenu(
     onWidget: () -> Unit,
 ) = Box {
     var open by remember { mutableStateOf(false) }
-    IconButton({ open = true }) { Icon(Icons.Default.MoreVert, "Options de la page") }
+    IconButton({ open = true }) { Icon(Icons.Default.MoreVert, "Options du thème") }
     DropdownMenu(open, { open = false }) {
         @Composable
         fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
             DropdownMenuItem({ Text(text) }, { open = false; action() }, enabled = enabled)
-        item("Modifier la page", action = onEdit)
+        item("Modifier le thème", action = onEdit)
         item("Mettre en widget", action = onWidget)
         item("Déplacer avant", canMoveLeft) { onMove(-1) }
         item("Déplacer après", canMoveRight) { onMove(1) }
-        item("Supprimer la page", action = onDelete)
+        item("Supprimer le thème", action = onDelete)
     }
 }

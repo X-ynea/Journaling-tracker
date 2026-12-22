@@ -50,7 +50,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Quelle page sur ton écran d'accueil ?", style = MaterialTheme.typography.headlineMedium)
+                        Text("Quel thème sur ton écran d'accueil ?", style = MaterialTheme.typography.headlineMedium)
                         trackers.forEach { tracker ->
                             TrackerRow(tracker) {
                                 TrackerWidget.assign(this@WidgetConfigActivity, id, tracker.id)
@@ -58,8 +58,8 @@ class WidgetConfigActivity : ComponentActivity() {
                             }
                         }
                         if (trackers.isEmpty()) {
-                            Text("Ton journal est encore vide. Le widget affichera ta première page dès qu'elle existera.")
-                            InkButton("Créer une page") {
+                            Text("Ton journal est encore vide. Le widget affichera ton premier thème dès qu'il existera.")
+                            InkButton("Créer un thème") {
                                 startActivity(MainActivity.intent(this@WidgetConfigActivity, null))
                                 done()
                             }
