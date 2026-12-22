@@ -42,12 +42,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ynea.petitscarres.data.JournalStore
 import com.ynea.petitscarres.data.Tracker
@@ -129,32 +126,30 @@ private fun JournalScreen(
             Modifier.weight(1f),
             key = { trackers.getOrNull(it)?.id ?: "nouvelle" },
         ) { index ->
-            Box(Modifier.zIndex(-index.toFloat()).pageTurn(pager, index)) {
-                PaperSheet {
-                    val tracker = trackers.getOrNull(index)
-                    if (tracker == null) {
-                        NewPage(first = trackers.isEmpty(), onPick = onEdit)
-                    } else {
-                        TrackerPage(
-                            tracker, year, today,
-                            canMoveLeft = index > 0,
-                            canMoveRight = index < trackers.lastIndex,
-                            onYear = { year = it },
-                            onDay = { openTracker = tracker.id; openDay = it },
-                            onEdit = { onEdit(tracker) },
-                            onMove = { store.move(tracker.id, it); onGoTo(tracker.id) },
-                            onDelete = { deleting = tracker.id },
-                            onWidget = {
-                                if (!TrackerWidget.requestPin(context, tracker.id)) {
-                                    Toast.makeText(
-                                        context,
-                                        "Appuie longuement sur ton écran d'accueil, puis Widgets, pour l'ajouter.",
-                                        Toast.LENGTH_LONG,
-                                    ).show()
-                                }
-                            },
-                        )
-                    }
+            PaperSheet {
+                val tracker = trackers.getOrNull(index)
+                if (tracker == null) {
+                    NewPage(first = trackers.isEmpty(), onPick = onEdit)
+                } else {
+                    TrackerPage(
+                        tracker, year, today,
+                        canMoveLeft = index > 0,
+                        canMoveRight = index < trackers.lastIndex,
+                        onYear = { year = it },
+                        onDay = { openTracker = tracker.id; openDay = it },
+                        onEdit = { onEdit(tracker) },
+                        onMove = { store.move(tracker.id, it); onGoTo(tracker.id) },
+                        onDelete = { deleting = tracker.id },
+                        onWidget = {
+                            if (!TrackerWidget.requestPin(context, tracker.id)) {
+                                Toast.makeText(
+                                    context,
+                                    "Appuie longuement sur ton écran d'accueil, puis Widgets, pour l'ajouter.",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -190,23 +185,6 @@ private fun JournalScreen(
             },
             dismissButton = { TextButton({ deleting = null }) { Text("Garder") } },
         )
-    }
-}
-
-/** La page sortante pivote autour de la reliure et découvre la suivante, restée à plat dessous. */
-private fun Modifier.pageTurn(pager: PagerState, index: Int): Modifier {
-    fun offset() = (pager.currentPage - index) + pager.currentPageOffsetFraction
-    // Deux calques : réunies dans un seul, la rotation s'appliquerait aussi au glissement.
-    return graphicsLayer {
-        val offset = offset()
-        translationX = if (offset > -1f && offset < 1f) offset * size.width else 0f
-    }.graphicsLayer {
-        transformOrigin = TransformOrigin(0f, 0.5f)
-        cameraDistance = 14f * density
-        val turned = offset().coerceIn(0f, 1f)
-        rotationY = -90f * turned
-        // L'ombre ne sert qu'à détacher la page qui se soulève.
-        shadowElevation = if (turned > 0f && turned < 1f) 16.dp.toPx() else 0f
     }
 }
 

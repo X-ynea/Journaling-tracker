@@ -142,7 +142,7 @@ class JournalTest {
         }
     }
 
-    @Test fun `tourner les pages`() {
+    @Test fun `glisser entre les pages`() {
         seed()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.shoot("3-page")
@@ -152,7 +152,7 @@ class JournalTest {
                 repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-width * 0.05f, 0f)) }
             }
             compose.waitForIdle()
-            scenario.shoot("4-tourne")
+            scenario.shoot("4-glisse")
             compose.onAllNodes(hasContentDescription("Grille", substring = true))[1].performTouchInput { cancel() }
             compose.waitForIdle()
             compose.onNode(hasContentDescription("Grille", substring = true)).performTouchInput { swipeLeft() }
