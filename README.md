@@ -18,4 +18,4 @@ Il faut un JDK 17+ et le SDK Android 35.
 L'APK est signée avec `app/debug.keystore`, versionnée exprès pour que chaque mise à jour
 s'installe par-dessus la précédente. Il faudra une clé privée pour publier sur le Play Store.
 
-Police : Plus Jakarta Sans (licence OFL, voir `licenses/`).
+Police : Lora (licence OFL, voir `licenses/`).

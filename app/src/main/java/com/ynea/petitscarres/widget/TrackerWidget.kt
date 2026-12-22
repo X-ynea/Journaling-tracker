@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
@@ -142,8 +143,8 @@ class TrackerWidget : AppWidgetProvider() {
             val bitmap = Bitmap.createBitmap(width.toInt(), height.toInt(), Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = context.resources.getFont(R.font.jakarta)
-                fontVariationSettings = "'wght' 700"
+                typeface = context.resources.getFont(R.font.lora)
+                fontVariationSettings = "'wght' 600"
                 textSize = 15 * density
                 color = INK
                 textAlign = Paint.Align.CENTER
@@ -154,7 +155,7 @@ class TrackerWidget : AppWidgetProvider() {
             val titleHeight = 25 * density
             val label = 8 * density
             canvas.translate(0f, titleHeight)
-            GridPainter(context.resources.getFont(R.font.jakarta), label, density).draw(
+            GridPainter(context.resources.getFont(R.font.lora), label, density).draw(
                 canvas,
                 GridLayout.fit(width, height - titleHeight, label, landscape = wDp > hDp),
                 today.year, tracker.colors(), today,
@@ -175,8 +176,10 @@ class TrackerWidget : AppWidgetProvider() {
             paint.style = Paint.Style.STROKE
             paint.color = INK
             paint.strokeWidth = d
-            paint.alpha = 130
-            square(11 * d)
+            if (Color.luminance(color) > 0.8f) {
+                paint.alpha = 90
+                square(11 * d)
+            }
             if (selected) {
                 paint.alpha = 255
                 paint.strokeWidth = 2.2f * d

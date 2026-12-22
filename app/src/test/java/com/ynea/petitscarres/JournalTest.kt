@@ -120,12 +120,12 @@ class JournalTest {
             compose.onAllNodes(hasContentDescription("Couleur de cette réponse"))[0].performClick()
             compose.waitForIdle()
             shoot(ShadowDialog.getLatestDialog().window!!.decorView, "8-feutres")
-            compose.onNodeWithContentDescription("Couleur #4F93C4").performClick()
+            compose.onNodeWithContentDescription("Couleur #3F9BD8").performClick()
             compose.onNodeWithText("Ajouter au journal").performClick()
             compose.waitForIdle()
             val page = app.journal.trackers.value.single()
             assertEquals("Mes siestes", page.title)
-            assertEquals(0xFF4F93C4.toInt(), page.levels[0].color)
+            assertEquals(0xFF3F9BD8.toInt(), page.levels[0].color)
 
             // Touche le 5 mars directement dans la grille.
             val density = app.resources.displayMetrics.density
@@ -154,7 +154,8 @@ class JournalTest {
             compose.waitForIdle()
             scenario.shoot("4-tourne")
             compose.onAllNodes(hasContentDescription("Grille", substring = true))[1].performTouchInput { cancel() }
-            compose.onNodeWithContentDescription("Envies de démissionner").performClick()
+            compose.waitForIdle()
+            compose.onNode(hasContentDescription("Grille", substring = true)).performTouchInput { swipeLeft() }
             scenario.shoot("5-page2")
             compose.onNode(hasContentDescription("Grille", substring = true)).performTouchInput { swipeLeft() }
             compose.waitForIdle()

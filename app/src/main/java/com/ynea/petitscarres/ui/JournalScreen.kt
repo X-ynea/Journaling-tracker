@@ -8,22 +8,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,9 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -82,7 +81,7 @@ fun JournalRoot(store: JournalStore, requested: String?, onRequestHandled: () ->
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Desk)) {
+    Box(Modifier.fillMaxSize().background(Linen)) {
         val editing = draft
         if (editing == null) {
             JournalScreen(store, trackers, pager, onEdit = { draft = it.toJson().toString() }, onGoTo = { goTo = it })
@@ -130,7 +129,7 @@ private fun JournalScreen(
             Modifier.weight(1f),
             key = { trackers.getOrNull(it)?.id ?: "nouvelle" },
         ) { index ->
-            Box(Modifier.zIndex(-index.toFloat()).pageTurn(pager, index).padding(10.dp)) {
+            Box(Modifier.zIndex(-index.toFloat()).pageTurn(pager, index)) {
                 PaperSheet {
                     val tracker = trackers.getOrNull(index)
                     if (tracker == null) {
@@ -204,7 +203,10 @@ private fun Modifier.pageTurn(pager: PagerState, index: Int): Modifier {
     }.graphicsLayer {
         transformOrigin = TransformOrigin(0f, 0.5f)
         cameraDistance = 14f * density
-        rotationY = -90f * offset().coerceIn(0f, 1f)
+        val turned = offset().coerceIn(0f, 1f)
+        rotationY = -90f * turned
+        // L'ombre ne sert qu'à détacher la page qui se soulève.
+        shadowElevation = if (turned > 0f && turned < 1f) 16.dp.toPx() else 0f
     }
 }
 
@@ -214,32 +216,32 @@ private fun BottomBar(
     current: Int,
     onSelect: (Int) -> Unit,
     onToday: (Tracker) -> Unit,
-) = Column(
-    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
 ) {
-    val list = rememberLazyListState()
-    LaunchedEffect(current) { list.animateScrollToItem((current - 3).coerceAtLeast(0)) }
-    LazyRow(state = list, horizontalArrangement = Arrangement.Center) {
-        items(trackers.size + 1) { i ->
-            val tracker = trackers.getOrNull(i)
-            Box(
-                Modifier.size(44.dp)
-                    .selectable(i == current, role = Role.Tab) { onSelect(i) }
-                    .semantics { contentDescription = tracker?.title ?: "Nouvelle page" },
-                contentAlignment = Alignment.Center,
-            ) {
-                val size = if (i == current) 24.dp else 15.dp
-                if (tracker != null) {
-                    Swatch(tracker.levels.first().color, size)
-                } else {
-                    Icon(Icons.Default.Add, null, Modifier.size(size + 4.dp), tint = Paper)
-                }
+    val tracker = trackers.getOrNull(current)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (tracker == null) {
+            if (trackers.isNotEmpty()) {
+                TextButton({ onSelect(trackers.lastIndex) }) { Text("Revenir au journal") }
             }
+        } else {
+            DoodleIcon(tracker.doodle, Modifier.size(48.dp), InkSoft)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                InkButton("Colorier aujourd'hui") { onToday(tracker) }
+                Text(
+                    "page ${current + 1} sur ${trackers.size}",
+                    color = InkSoft, fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            FilledIconButton(
+                { onSelect(trackers.size) }, Modifier.size(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(PaperShade, Ink),
+            ) { Icon(Icons.Default.Add, "Nouvelle page") }
         }
-    }
-    trackers.getOrNull(current)?.let { tracker ->
-        InkButton("Colorier aujourd'hui") { onToday(tracker) }
     }
 }
 
@@ -267,10 +269,6 @@ private fun NewPage(first: Boolean, onPick: (Tracker) -> Unit) {
 }
 
 @Composable
-fun PaperSheet(content: @Composable () -> Unit) = Box(
-    Modifier.fillMaxSize()
-        .graphicsLayer { shadowElevation = 8.dp.toPx(); shape = RoundedCornerShape(6.dp, 18.dp, 18.dp, 6.dp); clip = true }
-        .background(Paper)
-        .binderHoles()
-        .padding(start = 24.dp),
-) { CompositionLocalProvider(LocalContentColor provides Ink, content = content) }
+private fun PaperSheet(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().background(Linen)) {
+    CompositionLocalProvider(LocalContentColor provides Ink, content = content)
+}

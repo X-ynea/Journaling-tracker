@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="desk">#5E7F7C</color>
+    <color name="linen">#F4ECDF</color>
+    <color name="icon_background">#6B5A4E</color>
     <color name="paper">#FBF6EC</color>
-    <color name="ink">#45383A</color>
+    <color name="ink">#4B4038</color>
     <style name="Theme.PetitsCarres" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/desk</item>
+        <item name="android:windowBackground">@color/linen</item>
     </style>
 </resources>

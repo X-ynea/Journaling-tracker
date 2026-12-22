@@ -1,6 +1,7 @@
 package com.ynea.petitscarres.render
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -8,7 +9,10 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.min
 
-const val INK = 0xFF45383A.toInt()
+const val INK = 0xFF4B4038.toInt()
+
+private const val EMPTY = 0xFFFBF6EC.toInt()
+private const val OUTLINE = 0xFFD9CAB4.toInt()
 
 private val MONTHS =
     listOf("JAN", "FÉV", "MAR", "AVR", "MAI", "JUN", "JUL", "AOÛ", "SEP", "OCT", "NOV", "DÉC")
@@ -66,7 +70,7 @@ data class GridLayout(
 /** Dessine la grille. Partagé par l'app et le widget pour un rendu identique. */
 class GridPainter(typeface: Typeface, private val labelSize: Float, private val density: Float) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = INK }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.typeface = typeface
         textSize = labelSize
@@ -74,7 +78,7 @@ class GridPainter(typeface: Typeface, private val labelSize: Float, private val 
     }
     private val rect = RectF()
 
-    /** [fresh] est la case en train d'être coloriée, remplie à hauteur de [progress]. */
+    /** [fresh] est la case en train d'être coloriée : elle grandit jusqu'à [progress] = 1. */
     fun draw(
         canvas: Canvas,
         grid: GridLayout,
@@ -85,45 +89,37 @@ class GridPainter(typeface: Typeface, private val labelSize: Float, private val 
         progress: Float = 1f,
     ) {
         drawLabels(canvas, grid)
+        val gap = grid.cellW * 0.08f
+        val radius = grid.cellW * 0.22f
         for (month in 1..12) {
-            val length = YearMonth.of(year, month).lengthOfMonth()
-            for (day in 1..31) {
-                grid.cell(month, day, rect)
-                if (day > length) {
-                    drawCross(canvas)
-                    continue
-                }
+            for (day in 1..YearMonth.of(year, month).lengthOfMonth()) {
                 val date = LocalDate.of(year, month, day)
-                val color = colors[date] ?: continue
-                if (date == fresh) rect.right = rect.left + rect.width() * progress
-                fill.color = color
-                canvas.drawRect(rect, fill)
+                val color = colors[date]
+                grid.cell(month, day, rect)
+                rect.inset(gap, gap)
+                if (color == null || date == fresh) drawSquare(canvas, EMPTY, radius, outlined = true)
+                if (color != null) {
+                    if (date == fresh) ((1 - progress) * rect.width() / 2).let { rect.inset(it, it) }
+                    drawSquare(canvas, color, radius, outlined = Color.luminance(color) > 0.8f)
+                }
+                if (date == today) {
+                    grid.cell(month, day, rect)
+                    line.color = INK
+                    line.strokeWidth = grid.cellW * 0.11f
+                    canvas.drawRoundRect(rect, radius * 1.3f, radius * 1.3f, line)
+                }
             }
         }
-        drawLines(canvas, grid)
-        if (today.year == year) {
-            grid.cell(today.monthValue, today.dayOfMonth, rect)
-            line.alpha = 255
-            line.strokeWidth = 2.2f * density
-            canvas.drawRoundRect(rect, 2 * density, 2 * density, line)
+    }
+
+    private fun drawSquare(canvas: Canvas, color: Int, radius: Float, outlined: Boolean) {
+        fill.color = color
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        if (outlined) {
+            line.color = OUTLINE
+            line.strokeWidth = 0.8f * density
+            canvas.drawRoundRect(rect, radius, radius, line)
         }
-    }
-
-    private fun drawCross(canvas: Canvas) {
-        line.alpha = 70
-        line.strokeWidth = 0.8f * density
-        rect.inset(rect.width() * 0.18f, rect.height() * 0.18f)
-        canvas.drawLine(rect.left, rect.top, rect.right, rect.bottom, line)
-        canvas.drawLine(rect.left, rect.bottom, rect.right, rect.top, line)
-    }
-
-    private fun drawLines(canvas: Canvas, g: GridLayout) {
-        line.alpha = 135
-        line.strokeWidth = 0.8f * density
-        val right = g.left + g.columns * g.cellW
-        val bottom = g.top + g.rows * g.cellH
-        for (c in 0..g.columns) (g.left + c * g.cellW).let { canvas.drawLine(it, g.top, it, bottom, line) }
-        for (r in 0..g.rows) (g.top + r * g.cellH).let { canvas.drawLine(g.left, it, right, it, line) }
     }
 
     private fun drawLabels(canvas: Canvas, g: GridLayout) {

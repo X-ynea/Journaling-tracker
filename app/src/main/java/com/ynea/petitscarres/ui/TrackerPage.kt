@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.ynea.petitscarres.ui
 
 import androidx.compose.animation.core.Animatable
@@ -8,10 +10,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -35,8 +39,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,8 +46,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.intl.LocaleList
-import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,21 +54,6 @@ import com.ynea.petitscarres.data.Tracker
 import com.ynea.petitscarres.render.GridLayout
 import com.ynea.petitscarres.render.GridPainter
 import java.time.LocalDate
-
-/** Colonne étroite : les mots longs sont coupés avec un trait d'union. */
-private val LegendStyle
-    @Composable get() = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 12.sp, lineHeight = 16.sp, hyphens = Hyphens.Auto, localeList = LocaleList("fr"),
-    )
-
-/** Les trous de classeur, dans la marge de gauche. */
-fun Modifier.binderHoles() = drawBehind {
-    for (y in listOf(0.12f, 0.38f, 0.62f, 0.88f)) {
-        val center = Offset(13.dp.toPx(), size.height * y)
-        drawCircle(Ink.copy(alpha = 0.18f), 6.5.dp.toPx(), center)
-        drawCircle(Desk, 5.5.dp.toPx(), center.copy(y = center.y + 1.dp.toPx()))
-    }
-}
 
 @Composable
 fun TrackerPage(
@@ -84,49 +69,62 @@ fun TrackerPage(
     onDelete: () -> Unit,
     onWidget: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    // Cases carrées aussi grandes que possible, en gardant une colonne pour la légende à droite.
+    // Cases carrées aussi grandes que possible, en laissant la légende visible dessous.
+    // Estimation : une réponse longue occupe sa propre ligne, les courtes vont par trois.
+    val (long, short) = tracker.levels.partition { it.label.length > 13 }
+    val legendRows = long.size + (short.size + 2) / 3
     val gutter = 18.dp
-    val cell = minOf((maxHeight - 146.dp) / 31, (maxWidth - gutter - 126.dp) / 12).coerceIn(15.dp, 26.dp)
+    val cell = minOf((maxHeight - 125.dp - (legendRows * 27).dp) / 31, (maxWidth - gutter - 24.dp) / 12)
+        .coerceIn(15.5.dp, 26.dp)
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 10.dp, bottom = 12.dp)) {
-        Row(Modifier.padding(start = 10.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Text(
                 tracker.title,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineLarge,
+                Modifier.align(Alignment.Center).padding(horizontal = 50.dp),
+                style = MaterialTheme.typography.run {
+                    if (tracker.title.length > 18) headlineMedium else headlineLarge
+                },
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            PageMenu(canMoveLeft, canMoveRight, onEdit, onMove, onDelete, onWidget)
+            Box(Modifier.align(Alignment.CenterEnd)) {
+                PageMenu(canMoveLeft, canMoveRight, onEdit, onMove, onDelete, onWidget)
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton({ onYear(year - 1) }) {
-                Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, "Année précédente")
+                Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, "Année précédente", tint = InkSoft)
             }
-            Text("$year", style = MaterialTheme.typography.titleMedium)
+            Text("$year", color = InkSoft, style = MaterialTheme.typography.bodyLarge)
             IconButton({ onYear(year + 1) }) {
-                Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Année suivante")
+                Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Année suivante", tint = InkSoft)
             }
         }
-        Row {
-            YearGrid(tracker, year, today, onDay, Modifier.size(cell * 12 + gutter, cell * 31 + 17.dp))
-            Column(
-                Modifier.weight(1f).height(cell * 31 + 17.dp).padding(start = 10.dp, top = 17.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                tracker.levels.forEach { level ->
-                    Row {
-                        Swatch(level.color, 18.dp)
-                        Column(Modifier.padding(start = 6.dp)) {
-                            Text(level.label, style = LegendStyle)
-                            val days = tracker.countOf(level.id, year)
-                            if (days > 0) {
-                                Text("$days j", color = InkSoft, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
+        // Décalée de la marge des numéros pour que les cases, elles, soient centrées.
+        YearGrid(
+            tracker, year, today, onDay,
+            Modifier.offset(x = -gutter / 2).size(cell * 12 + gutter, cell * 31 + 17.dp),
+        )
+        FlowRow(
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            tracker.levels.forEach { level ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Swatch(level.color, 16.dp)
+                    Text(level.label, Modifier.padding(start = 7.dp), style = MaterialTheme.typography.bodyMedium)
+                    val days = tracker.countOf(level.id, year)
+                    if (days > 0) {
+                        Text(
+                            "$days j", Modifier.padding(start = 5.dp),
+                            color = InkSoft, style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                DoodleIcon(tracker.doodle, Modifier.align(Alignment.CenterHorizontally).size(64.dp))
             }
         }
     }
@@ -144,12 +142,12 @@ private fun YearGrid(
     val density = LocalDensity.current
     val label = with(density) { 9.5.sp.toPx() }
     val painter = remember(label, density) {
-        GridPainter(context.resources.getFont(R.font.jakarta), label, density.density)
+        GridPainter(context.resources.getFont(R.font.lora), label, density.density)
     }
     val colors = remember(tracker) { tracker.colors() }
     val tap by rememberUpdatedState(onDay)
 
-    // La dernière case coloriée se remplit de gauche à droite.
+    // La dernière case coloriée apparaît en grandissant.
     var previous by remember { mutableStateOf(tracker.entries) }
     var fresh by remember { mutableStateOf<LocalDate?>(null) }
     val stroke = remember { Animatable(1f) }

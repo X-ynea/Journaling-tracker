@@ -124,7 +124,7 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
                             Modifier.size(58.dp)
                                 .border(
                                     if (chosen) 2.dp else 1.dp,
-                                    if (chosen) Berry else MaterialTheme.colorScheme.outlineVariant,
+                                    if (chosen) Espresso else MaterialTheme.colorScheme.outlineVariant,
                                     RoundedCornerShape(14.dp),
                                 )
                                 .selectable(chosen, role = Role.RadioButton) { page = page.copy(doodle = doodle.key) }

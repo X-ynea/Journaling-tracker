@@ -17,17 +17,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ynea.petitscarres.data.Tracker
 
 @Composable
-fun Swatch(color: Int, size: Dp, modifier: Modifier = Modifier) = Box(
-    modifier.size(size)
-        .background(Color(color), RoundedCornerShape(size / 5))
-        .border(1.dp, Ink.copy(alpha = 0.5f), RoundedCornerShape(size / 5)),
-)
+fun Swatch(color: Int, size: Dp, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(size / 4)
+    // Seules les teintes presque blanches ont besoin d'un contour pour se voir sur le papier.
+    val edge = if (Color(color).luminance() > 0.8f) Ink.copy(alpha = 0.35f) else Color.Transparent
+    Box(modifier.size(size).background(Color(color), shape).border(1.dp, edge, shape))
+}
 
 /** Une page résumée en une ligne : dessin, titre, couleurs. */
 @Composable
@@ -35,7 +37,7 @@ fun TrackerRow(tracker: Tracker, onClick: () -> Unit) = Surface(
     onClick = onClick,
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(16.dp),
-    color = PaperShade,
+    color = Paper,
 ) {
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
