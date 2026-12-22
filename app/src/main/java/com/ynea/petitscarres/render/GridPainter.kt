@@ -6,6 +6,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.min
 
 const val INK = 0xFF45383A.toInt()
 
@@ -53,7 +54,11 @@ data class GridLayout(
             val margin = labelSize * 0.2f
             val cols = if (landscape) 31 else 12
             val rows = if (landscape) 12 else 31
-            return GridLayout(left, top, (width - left - margin) / cols, (height - top - margin) / rows, landscape)
+            // Cases carrées : la dimension la plus serrée décide, et la grille est centrée.
+            val cell = min((width - left - margin) / cols, (height - top - margin) / rows)
+            val spareX = (width - left - margin - cell * cols) / 2
+            val spareY = (height - top - margin - cell * rows) / 2
+            return GridLayout(left + spareX, top + spareY, cell, cell, landscape)
         }
     }
 }
@@ -137,7 +142,7 @@ class GridPainter(typeface: Typeface, private val labelSize: Float, private val 
             if (!everyDay && day != 1 && day % 5 != 0) continue
             if (g.landscape) column(day - 1, "$day") else row(day - 1, "$day")
         }
-        val shortMonths = !g.landscape && g.cellW < labelSize * 1.9f
+        val shortMonths = !g.landscape && g.cellW < labelSize * 2.3f
         // Petit widget : un mois sur deux, pour que les noms ne se chevauchent pas.
         val everyMonth = !g.landscape || g.cellH >= labelSize
         MONTHS.forEachIndexed { i, name ->

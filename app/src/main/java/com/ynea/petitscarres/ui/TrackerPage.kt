@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package com.ynea.petitscarres.ui
 
 import androidx.compose.animation.core.Animatable
@@ -10,11 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +54,12 @@ import com.ynea.petitscarres.data.Tracker
 import com.ynea.petitscarres.render.GridLayout
 import com.ynea.petitscarres.render.GridPainter
 import java.time.LocalDate
+
+/** Colonne étroite : les mots longs sont coupés avec un trait d'union. */
+private val LegendStyle
+    @Composable get() = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 12.sp, lineHeight = 16.sp, hyphens = Hyphens.Auto, localeList = LocaleList("fr"),
+    )
 
 /** Les trous de classeur, dans la marge de gauche. */
 fun Modifier.binderHoles() = drawBehind {
@@ -80,11 +84,9 @@ fun TrackerPage(
     onDelete: () -> Unit,
     onWidget: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    // La grille prend la place restante, sans que les cases deviennent trop petites à toucher.
-    // Estimation : une réponse longue occupe sa propre ligne, les courtes vont par deux.
-    val (long, short) = tracker.levels.partition { it.label.length > 13 }
-    val legendRows = long.size + (short.size + 1) / 2
-    val gridHeight = (maxHeight - 118.dp - maxOf(legendRows * 30, 56).dp).coerceIn(480.dp, 860.dp)
+    // Cases carrées aussi grandes que possible, en gardant une colonne pour la légende à droite.
+    val gutter = 18.dp
+    val cell = minOf((maxHeight - 146.dp) / 31, (maxWidth - gutter - 126.dp) / 12).coerceIn(15.dp, 26.dp)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(end = 10.dp, bottom = 12.dp)) {
         Row(Modifier.padding(start = 10.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -105,28 +107,27 @@ fun TrackerPage(
                 Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Année suivante")
             }
         }
-        YearGrid(tracker, year, today, onDay, Modifier.fillMaxWidth().height(gridHeight))
-        Row(Modifier.padding(start = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            FlowRow(
-                Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row {
+            YearGrid(tracker, year, today, onDay, Modifier.size(cell * 12 + gutter, cell * 31 + 17.dp))
+            Column(
+                Modifier.weight(1f).height(cell * 31 + 17.dp).padding(start = 14.dp, top = 17.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 tracker.levels.forEach { level ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row {
                         Swatch(level.color, 18.dp)
-                        Text(level.label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
-                        val days = tracker.countOf(level.id, year)
-                        if (days > 0) {
-                            Text(
-                                "$days j", Modifier.padding(start = 6.dp),
-                                color = InkSoft, style = MaterialTheme.typography.bodySmall,
-                            )
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(level.label, style = LegendStyle)
+                            val days = tracker.countOf(level.id, year)
+                            if (days > 0) {
+                                Text("$days j", color = InkSoft, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.weight(1f))
+                DoodleIcon(tracker.doodle, Modifier.align(Alignment.CenterHorizontally).size(64.dp))
             }
-            DoodleIcon(tracker.doodle, Modifier.padding(start = 8.dp).size(56.dp))
         }
     }
 }
