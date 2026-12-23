@@ -14,15 +14,14 @@ import com.ynea.petitscarres.journal
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Case 1x1 : un point d'exclamation tant qu'aucun thème n'a sa couleur du jour. */
+/** Case 1x1 : un point d'exclamation tant qu'il manque la couleur du jour dans un thème. */
 class DayWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refreshWidgets(context)
 
     companion object {
         fun build(context: Context): RemoteViews {
             val today = LocalDate.now()
-            val trackers = context.journal.trackers.value
-            val todo = trackers.isNotEmpty() && trackers.none { it.levelOn(today) != null }
+            val todo = context.journal.trackers.value.any { it.levelOn(today) == null }
             return RemoteViews(context.packageName, R.layout.widget_day).apply {
                 setImageViewResource(R.id.day, if (todo) R.drawable.day_todo else R.drawable.day_done)
                 setContentDescription(
