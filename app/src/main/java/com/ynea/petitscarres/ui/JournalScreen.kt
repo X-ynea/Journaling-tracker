@@ -201,6 +201,10 @@ private fun ThemeScreen(
                 onHome = onHome,
                 onYear = { year = it },
                 onDay = { openTracker = tracker.id; openDay = it },
+                onToday = {
+                    store.color(tracker.id, today, it)
+                    year = today.year
+                },
                 onEdit = { onEdit(tracker) },
                 onMove = { store.move(tracker.id, it) },
                 onDelete = { deleting = tracker.id },

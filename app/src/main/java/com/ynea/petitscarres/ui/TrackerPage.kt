@@ -5,6 +5,7 @@ package com.ynea.petitscarres.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,6 +43,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,6 +70,7 @@ fun TrackerPage(
     onHome: () -> Unit,
     onYear: (Int) -> Unit,
     onDay: (LocalDate) -> Unit,
+    onToday: (String?) -> Unit,
     onEdit: () -> Unit,
     onMove: (Int) -> Unit,
     onDelete: () -> Unit,
@@ -76,7 +81,7 @@ fun TrackerPage(
     val (long, short) = tracker.levels.partition { it.label.length > 13 }
     val legendRows = long.size + (short.size + 2) / 3
     val gutter = 18.dp
-    val cell = minOf((maxHeight - 125.dp - (legendRows * 27).dp) / 31, (maxWidth - gutter - 24.dp) / 12)
+    val cell = minOf((maxHeight - 125.dp - (legendRows * 35).dp) / 31, (maxWidth - gutter - 24.dp) / 12)
         .coerceIn(15.5.dp, 26.dp)
 
     Column(
@@ -114,12 +119,20 @@ fun TrackerPage(
             Modifier.offset(x = -gutter / 2).size(cell * 12 + gutter, cell * 31 + 17.dp),
         )
         FlowRow(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+            Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
         ) {
+            // Toucher une couleur colorie aujourd'hui ; la retoucher efface, comme sur le widget.
+            val chosen = tracker.levelOn(today)?.id
             tracker.levels.forEach { level ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val selected = level.id == chosen
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) PaperShade else Linen)
+                        .selectable(selected) { onToday(if (selected) null else level.id) }
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Swatch(level.color, 16.dp)
                     Text(level.label, Modifier.padding(start = 7.dp), style = MaterialTheme.typography.bodyMedium)
                     val days = tracker.countOf(level.id, year)

@@ -10,7 +10,11 @@ import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -137,10 +141,30 @@ class JournalTest {
             }
             compose.onNodeWithText("5 mars", substring = true).assertIsDisplayed()
             shoot(ShadowDialog.getLatestDialog().window!!.decorView, "7-jour")
-            compose.onNode(androidx.compose.ui.test.hasText("Couleur 2") and androidx.compose.ui.test.hasClickAction()).performClick()
+            compose.onNode(hasText("Couleur 2") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
             compose.waitForIdle()
             val after = app.journal.trackers.value.single()
             assertEquals(mapOf(LocalDate.of(today.year, 3, 5) to page.levels[1].id), after.entries)
+        }
+    }
+
+    @Test fun `la legende colorie aujourd'hui`() {
+        val page = templates()[1]
+        app.journal.save(page)
+        fun todayLevel() = app.journal.find(page.id)!!.levelOn(today)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText(page.title).performClick()
+            compose.onNodeWithContentDescription("Année précédente").performClick()
+            compose.onNodeWithText("Je n'en peux plus").performClick()
+            scenario.shoot("7-legende")
+            assertEquals(page.levels[2], todayLevel())
+            compose.onNodeWithText("${today.year}").assertIsDisplayed()
+            compose.onNodeWithText("Jour de repos").performClick()
+            compose.waitForIdle()
+            assertEquals(page.levels[4], todayLevel())
+            compose.onNodeWithText("Jour de repos").performClick()
+            compose.waitForIdle()
+            assertNull(todayLevel())
         }
     }
 
