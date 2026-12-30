@@ -79,6 +79,28 @@ private fun ReminderSheet(
     reminder: Reminder,
     onChange: (Reminder.Settings) -> Unit,
     onDismiss: () -> Unit,
+) = ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ReminderFields(
+            if (habits) "Rappel des habitudes" else "Rappel du jour",
+            if (habits) "Une notification s'il reste une habitude à colorier."
+            else "Une notification s'il te reste un thème à colorier.",
+            settings, reminder, onChange,
+        )
+    }
+}
+
+/** Interrupteur, heure et autorisation d'un rappel. */
+@Composable
+fun ReminderFields(
+    title: String,
+    detail: String,
+    settings: Reminder.Settings,
+    reminder: Reminder,
+    onChange: (Reminder.Settings) -> Unit,
 ) {
     val context = LocalContext.current
     var blocked by remember { mutableStateOf(reminder.blocked) }
@@ -91,54 +113,43 @@ private fun ReminderSheet(
         onPauseOrDispose { }
     }
 
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().toggleable(settings.on, role = Role.Switch) { on ->
-                    onChange(settings.copy(on = on))
-                    if (on && reminder.blocked && Build.VERSION.SDK_INT >= 33) {
-                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text(if (habits) "Rappel des habitudes" else "Rappel du jour", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        if (habits) "Une notification s'il reste une habitude à colorier."
-                        else "Une notification s'il te reste un thème à colorier.",
-                        color = InkSoft, style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Switch(settings.on, null)
+    Row(
+        Modifier.fillMaxWidth().toggleable(settings.on, role = Role.Switch) { on ->
+            onChange(settings.copy(on = on))
+            if (on && reminder.blocked && Build.VERSION.SDK_INT >= 33) {
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            if (settings.on) {
-                Surface(
-                    onClick = { pickingTime = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PaperShade,
-                ) {
-                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Heure", Modifier.weight(1f))
-                        Text("${settings.time}", style = MaterialTheme.typography.headlineMedium)
-                    }
-                }
-                if (blocked) {
-                    Text(
-                        "Android bloque les notifications de l'app : le rappel ne s'affichera pas.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
-                    )
-                    InkButton("Autoriser dans les réglages", Modifier.fillMaxWidth()) {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                        )
-                    }
-                }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(detail, color = InkSoft, style = MaterialTheme.typography.bodyMedium)
+        }
+        Switch(settings.on, null)
+    }
+    if (settings.on) {
+        Surface(
+            onClick = { pickingTime = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = PaperShade,
+        ) {
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Heure", Modifier.weight(1f))
+                Text("${settings.time}", style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+        if (blocked) {
+            Text(
+                "Android bloque les notifications de l'app : le rappel ne s'affichera pas.",
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+            )
+            InkButton("Autoriser dans les réglages", Modifier.fillMaxWidth()) {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
             }
         }
     }

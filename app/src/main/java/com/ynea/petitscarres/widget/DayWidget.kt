@@ -4,8 +4,10 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
 import com.ynea.petitscarres.MainActivity
@@ -79,19 +81,22 @@ fun refreshWidgets(context: Context) {
     val manager = AppWidgetManager.getInstance(context) ?: return
     val days = manager.getAppWidgetIds(ComponentName(context, DayWidget::class.java))
     val pairs = manager.getAppWidgetIds(ComponentName(context, PairWidget::class.java))
-    val trackers = manager.getAppWidgetIds(ComponentName(context, TrackerWidget::class.java))
     if (days.isNotEmpty()) manager.updateAppWidget(days, DayWidget.build(context))
     if (pairs.isNotEmpty()) manager.updateAppWidget(pairs, PairWidget.build(context))
-    trackers.forEach { TrackerWidget.refresh(context, manager, it) }
-    if (days.isEmpty() && pairs.isEmpty() && trackers.isEmpty()) return
+    if (days.isEmpty() && pairs.isEmpty()) return
 
     // RTC sans réveil : si le téléphone dort à minuit, l'alarme attend qu'il se rallume.
     val midnight = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     context.getSystemService(AlarmManager::class.java).set(
         AlarmManager.RTC, midnight + 1000,
         PendingIntent.getBroadcast(
-            context, 0, WidgetActionReceiver.newDay(context),
+            context, 0, Intent(context, NewDayReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ),
     )
+}
+
+/** Redessine les widgets quand le jour change. */
+class NewDayReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = refreshWidgets(context)
 }

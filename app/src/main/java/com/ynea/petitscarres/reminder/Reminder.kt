@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import com.ynea.petitscarres.MainActivity
 import com.ynea.petitscarres.R
@@ -46,20 +47,12 @@ class Reminder(private val context: Context, private val habits: Boolean = false
 
     /** Programme le prochain rappel, ou annule celui en attente. Sans effet si on le rappelle. */
     fun schedule(now: ZonedDateTime = ZonedDateTime.now()) {
-        val alarms = context.getSystemService(AlarmManager::class.java)
         val ring = PendingIntent.getBroadcast(
             context, 0, Intent(context, ReminderReceiver::class.java).setAction(if (habits) ACTION_RING_HABITS else ACTION_RING),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val settings = settings
-        if (!settings.on) return alarms.cancel(ring)
-        val today = now.with(settings.time)
-        val next = (if (today.isAfter(now)) today else today.plusDays(1)).toInstant().toEpochMilli()
-        if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
-            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring)
-        } else {
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring)
-        }
+        setAlarm(context, ring, settings.time.takeIf { settings.on }, now)
     }
 
     private fun missing(): List<String> {
@@ -113,6 +106,74 @@ class Reminder(private val context: Context, private val habits: Boolean = false
     }
 }
 
+/** Programme [ring] à la prochaine heure [time], ou l'annule si elle est nulle. */
+private fun setAlarm(context: Context, ring: PendingIntent, time: LocalTime?, now: ZonedDateTime) {
+    val alarms = context.getSystemService(AlarmManager::class.java)
+    if (time == null) return alarms.cancel(ring)
+    val today = now.with(time)
+    val next = (if (today.isAfter(now)) today else today.plusDays(1)).toInstant().toEpochMilli()
+    if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+        alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring)
+    } else {
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, ring)
+    }
+}
+
+/** Rappels propres à une habitude, à son heure à elle, que le rappel général soit actif ou non. */
+class HabitReminders(private val context: Context) {
+    private val notifications = context.getSystemService(NotificationManager::class.java)
+
+    fun schedule(now: ZonedDateTime = ZonedDateTime.now()) =
+        context.journal.trackers.value.filter { it.habit }.forEach { habit ->
+            // Une Uri par habitude, sinon elles partageraient la même alarme.
+            val intent = Intent(context, ReminderReceiver::class.java)
+                .setAction(ACTION_RING).setData(Uri.parse("carres:rappel/${habit.id}")).putExtra(HABIT, habit.id)
+            val ring = PendingIntent.getBroadcast(
+                context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            setAlarm(context, ring, habit.reminder, now)
+        }
+
+    /** Sans effet si l'habitude a été supprimée, est déjà faite, ou n'est pas prévue aujourd'hui. */
+    fun ring(id: String?) {
+        val habit = context.journal.find(id) ?: return
+        if (habit.reminder == null || habit.levelOn(LocalDate.now()) != null) return
+        val channel = "reminder_habits"
+        notifications.createNotificationChannel(
+            NotificationChannel(channel, "Rappel des habitudes", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        fun builder() = Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF7B66C4.toInt())
+            .setContentIntent(openApp(context, habit.id))
+            .setAutoCancel(true)
+        notifications.notify(
+            habit.id, ID,
+            builder()
+                .setContentTitle(habit.title)
+                .setContentText("Un petit moment pour ça ?")
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(builder().setContentTitle("Un petit moment pour toi ?").build())
+                .build(),
+        )
+    }
+
+    /** Retire les rappels affichés des habitudes faites, pas prévues ou supprimées. */
+    fun dismissDone() {
+        val today = LocalDate.now()
+        notifications.activeNotifications.filter { it.id == ID }.forEach { shown ->
+            val habit = context.journal.find(shown.tag)
+            if (habit == null || habit.levelOn(today) != null) notifications.cancel(shown.tag, ID)
+        }
+    }
+
+    companion object {
+        const val ACTION_RING = "com.ynea.petitscarres.RING_HABIT"
+        const val HABIT = "habit"
+        private const val ID = 3
+    }
+}
+
 /** Reçoit l'alarme, et reprogramme après un redémarrage, une mise à jour ou un changement d'heure. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -120,7 +181,9 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             Reminder.ACTION_RING -> Reminder(app).ring()
             Reminder.ACTION_RING_HABITS -> Reminder(app, habits = true).ring()
+            HabitReminders.ACTION_RING -> HabitReminders(app).ring(intent.getStringExtra(HabitReminders.HABIT))
         }
         Reminder.all(app).forEach { it.schedule() }
+        HabitReminders(app).schedule()
     }
 }

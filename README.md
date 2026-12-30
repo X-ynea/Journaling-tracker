@@ -1,14 +1,14 @@
 # Petits Carrés
 
 Un journal « une case par jour » pour Android : une page par sujet, une couleur par réponse,
-et un widget pour colorier la journée depuis l'écran d'accueil. Un second onglet suit les habitudes :
+et des widgets qui signalent ce qu'il reste à colorier. Un second onglet suit les habitudes :
 une grille par habitude, une case coloriée si c'est fait, rien si ça ne l'est pas.
 
 - `data/` : pages, légendes et cases, enregistrées dans un fichier JSON sur le téléphone
-- `render/GridPainter.kt` : dessin de la grille, partagé par l'app et le widget
+- `render/GridPainter.kt` : dessin de la grille
 - `ui/` : écrans Compose
 - `reminder/` : rappels quotidiens, un pour le journal et un pour les habitudes (alarme exacte ; à justifier auprès de Google pour le Play Store)
-- `widget/` : widget et choix de sa page
+- `widget/` : petites cases « ! » de l'écran d'accueil
 
 ## Compiler
 

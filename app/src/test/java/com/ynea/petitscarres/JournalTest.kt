@@ -3,14 +3,12 @@ package com.ynea.petitscarres
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
-import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -23,6 +21,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -31,24 +30,27 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.ynea.petitscarres.data.DaysOff
 import com.ynea.petitscarres.data.EXEMPT
+import com.ynea.petitscarres.data.Every
 import com.ynea.petitscarres.data.JournalStore
 import com.ynea.petitscarres.data.Level
 import com.ynea.petitscarres.data.Tracker
 import com.ynea.petitscarres.data.habitIdeas
 import com.ynea.petitscarres.data.templates
+import com.ynea.petitscarres.reminder.HabitReminders
 import com.ynea.petitscarres.reminder.Reminder
 import com.ynea.petitscarres.reminder.ReminderReceiver
 import com.ynea.petitscarres.render.GridLayout
+import com.ynea.petitscarres.ui.everyText
 import com.ynea.petitscarres.ui.habitTotal
 import com.ynea.petitscarres.widget.DayWidget
 import com.ynea.petitscarres.widget.PairWidget
-import com.ynea.petitscarres.widget.TrackerWidget
 import java.io.File
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -119,8 +121,8 @@ class JournalTest {
     }
 
     @Test fun `chaque case correspond a sa date`() {
-        for (landscape in listOf(true, false)) {
-            val grid = GridLayout.fit(700f, 900f, 20f, landscape)
+        run {
+            val grid = GridLayout.fit(700f, 900f, 20f)
             var day = LocalDate.of(2028, 1, 1)
             while (day.year == 2028) {
                 val cell = grid.cell(day.monthValue, day.dayOfMonth)
@@ -152,7 +154,7 @@ class JournalTest {
             // Touche le 5 mars directement dans la grille.
             val density = app.resources.displayMetrics.density
             compose.onNode(hasContentDescription("Grille", substring = true)).performTouchInput {
-                val cell = GridLayout.fit(width.toFloat(), height.toFloat(), 9.5f * density, false).cell(3, 5)
+                val cell = GridLayout.fit(width.toFloat(), height.toFloat(), 9.5f * density).cell(3, 5)
                 click(androidx.compose.ui.geometry.Offset(cell.centerX(), cell.centerY()))
             }
             compose.onNodeWithText("5 mars", substring = true).assertIsDisplayed()
@@ -255,17 +257,16 @@ class JournalTest {
             compose.onNodeWithText("Nouveau thème").assertIsDisplayed()
             compose.onNodeWithContentDescription("Retour à l'accueil").performClick()
 
-            // Réordonner garde le thème affiché ; le supprimer ramène à l'accueil.
+            // Supprimer depuis la page de modification ramène à l'accueil.
             compose.onNodeWithText("Mes nuits").performClick()
-            compose.onNodeWithContentDescription("Options de la page").performClick()
-            compose.onNodeWithText("Déplacer avant").performClick()
-            compose.waitForIdle()
-            assertEquals(2, app.journal.trackers.value.indexOfFirst { it.id == extra.id })
-            compose.onNodeWithText("Mes nuits").assertIsDisplayed()
-            compose.onNodeWithText("3 sur 4").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Options de la page").performClick()
+            compose.onNodeWithContentDescription("Modifier le thème").performClick()
+            compose.onNodeWithText("Supprimer le thème").performScrollTo()
+            scenario.shoot("s1-supprimer")
             compose.onNodeWithText("Supprimer le thème").performClick()
+            compose.onNodeWithText("Garder").performClick()
+            assertEquals(extra.id, app.journal.find(extra.id)?.id)
             compose.onNodeWithText("Supprimer le thème").performClick()
+            compose.onNode(hasText("Supprimer le thème") and hasAnyAncestor(isDialog())).performClick()
             compose.onNodeWithText("Mon journal").assertIsDisplayed()
             assertNull(app.journal.find(extra.id))
         }
@@ -327,8 +328,6 @@ class JournalTest {
             compose.onNodeWithText("Lire une page").assertDoesNotExist()
             scenario.shoot("h5-journal")
         }
-        val view = TrackerWidget.build(app, 0, 340, 260).apply(app, FrameLayout(app))
-        assertTrue(view.findViewById<View>(R.id.page).contentDescription.startsWith("Mon humeur"))
     }
 
     @Test fun `les deux rappels sont independants`() {
@@ -429,6 +428,83 @@ class JournalTest {
         assertEquals(emptyList<DaysOff>(), Tracker.fromJson(habit.toJson().apply { remove("daysOff") }).daysOff)
     }
 
+    @Test fun `une frequence repart du jour ou c'est fait`() {
+        val start = LocalDate.of(2026, 3, 2)
+        val habit = habitIdeas()[0].withDaysOff(emptySet(), start, Every(3, ChronoUnit.WEEKS))
+        val done = habit.levels[0].id
+        fun Tracker.todo(date: LocalDate, now: LocalDate) = levelOn(date, now) == null
+        // À faire dès le premier jour, et tant que ce n'est pas fait.
+        assertTrue(habit.todo(start, start))
+        assertTrue(habit.todo(start.plusDays(2), start.plusDays(2)))
+        assertTrue(!habit.todo(start.plusDays(1), start))
+        assertTrue(habit.todo(start.plusWeeks(3), start))
+
+        // Fait avec deux jours de retard : la suite se décale.
+        val late = start.plusDays(2)
+        val made = habit.colored(late, done, late)
+        val due = late.plusWeeks(3)
+        assertEquals(due, made.nextDue(late))
+        assertTrue(!made.todo(due.minusDays(1), due.minusDays(1)))
+        assertTrue(made.todo(due, due))
+        assertTrue(made.todo(due.plusDays(4), due.plusDays(4)))
+        assertTrue(made.todo(due.plusWeeks(3), late))
+        assertEquals(due, made.nextDue(due))
+
+        // « Pas prévu » le jour dit repousse au lendemain ; fait en avance, on repart de là.
+        val postponed = made.colored(due, EXEMPT, due)
+        assertEquals(due.plusDays(1), postponed.nextDue(due))
+        assertTrue(postponed.todo(due.plusDays(1), due.plusDays(1)))
+        val early = due.minusDays(5)
+        assertEquals(early.plusWeeks(3), made.colored(early, done, early).nextDue(early))
+
+        // Une fois faite avant la règle compte aussi, et les mois gardent leur jour.
+        val before = habit.copy(daysOff = emptyList()).colored(start.minusWeeks(1), done, start).withDaysOff(emptySet(), start, Every(3, ChronoUnit.WEEKS))
+        assertEquals(start.plusWeeks(2), before.nextDue(start))
+        val monthly = habitIdeas()[0].withDaysOff(emptySet(), LocalDate.of(2026, 1, 31), Every(1, ChronoUnit.MONTHS))
+        assertTrue(monthly.todo(LocalDate.of(2026, 3, 31), LocalDate.of(2026, 1, 31)))
+        assertEquals(made, Tracker.fromJson(made.toJson()))
+        assertEquals("Toutes les 3 semaines", everyText(Every(3, ChronoUnit.WEEKS)))
+        assertEquals("Chaque mois", everyText(Every(1, ChronoUnit.MONTHS)))
+        assertEquals("Chaque jour", everyText(Every(1, ChronoUnit.DAYS)))
+        assertTrue(app.journal.trackers.value.isEmpty())
+    }
+
+    @Test fun `regler une frequence dans l'habitude`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Habitudes").performClick()
+            compose.onNodeWithText("Un verre d'eau au réveil").performClick()
+            compose.onNodeWithText("De temps en temps").performClick()
+            compose.onNodeWithText("Toutes les 3 semaines").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Augmenter").performClick()
+            compose.onNodeWithText("Toutes les 4 semaines").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Diminuer").performClick()
+            scenario.shoot("f1-frequence")
+            compose.onNodeWithContentDescription("Avion en papier").performScrollTo()
+            scenario.shoot("f2-dessins")
+            compose.onNodeWithContentDescription("Arrosoir").performScrollTo().performClick()
+            compose.onNodeWithText("Ajouter l'habitude").performClick()
+            compose.waitForIdle()
+            val habit = app.journal.trackers.value.single()
+            assertEquals("arrosoir", habit.doodle)
+            assertEquals(Every(3, ChronoUnit.WEEKS), habit.daysOff.single().every)
+            compose.onNodeWithText("c'est le moment").assertIsDisplayed()
+            compose.onNodeWithText("Fait aujourd'hui").performClick()
+            compose.waitForIdle()
+            assertEquals(today.plusWeeks(3), app.journal.find(habit.id)!!.nextDue(today))
+            // Un historique d'exemple, un peu irrégulier.
+            app.journal.save(
+                app.journal.find(habit.id)!!.copy(
+                    daysOff = listOf(DaysOff(today.minusDays(200), emptySet(), Every(3, ChronoUnit.WEEKS))),
+                    entries = listOf(0L, 21, 44, 65, 87, 108, 130, 152, 173, 196)
+                        .associate { today.minusDays(it) to habit.levels[0].id },
+                ),
+            )
+            scenario.shoot("f3-page")
+            compose.onNodeWithContentDescription("Retour à l'accueil").performClick()
+            scenario.shoot("f4-accueil")
+        }
+    }
+
     @Test fun `regler les jours jamais prevus dans l'habitude`() {
         val name = today.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.FRENCH)
         fun alert() = !PairWidget.build(app).apply(app, FrameLayout(app))
@@ -453,8 +529,7 @@ class JournalTest {
             assertTrue(current().doneOn(today))
             scenario.shoot("h10-page")
 
-            compose.onNodeWithContentDescription("Options de la page").performClick()
-            compose.onNodeWithText("Modifier l'habitude").performClick()
+            compose.onNodeWithContentDescription("Modifier l'habitude").performClick()
             scenario.shoot("h11-modifier")
             compose.onNodeWithContentDescription(name).performClick()
             compose.onNodeWithText("Enregistrer").performClick()
@@ -476,6 +551,54 @@ class JournalTest {
         ActivityScenario.launch<MainActivity>(MainActivity.intent(app, current().id)).use { it.shoot("h12-regles") }
     }
 
+    @Test fun `une habitude peut avoir son propre rappel`() {
+        val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
+        val manager = app.getSystemService(NotificationManager::class.java)
+        fun mine() = alarms.scheduledAlarms.map { it to shadowOf(it.operation).savedIntent }
+            .filter { it.second.action == HabitReminders.ACTION_RING }
+        fun titles() = shadowOf(manager).allNotifications.map { it.extras.getString(Notification.EXTRA_TITLE) }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Habitudes").performClick()
+            compose.onNodeWithText("Lire une page").performClick()
+            compose.onNodeWithText("Rappel à part").performScrollTo().performClick()
+            compose.onNodeWithText("Heure").performScrollTo()
+            scenario.shoot("r1-rappel")
+            compose.onNodeWithText("Ajouter l'habitude").performClick()
+            compose.waitForIdle()
+        }
+        val habit = app.journal.trackers.value.single()
+        assertEquals(LocalTime.of(20, 0), habit.reminder)
+        assertEquals(habit, Tracker.fromJson(habit.toJson()))
+        assertTrue(!Reminder(app, habits = true).settings.on)
+
+        // Chacune son heure et son alarme, sans le rappel général.
+        val other = habitIdeas()[0].copy(reminder = LocalTime.of(7, 45))
+        app.journal.save(other)
+        app.journal.save(habitIdeas()[2])
+        HabitReminders(app).schedule(ZonedDateTime.now().with(LocalTime.NOON))
+        val times = mine().associate { (alarm, intent) ->
+            intent.getStringExtra(HabitReminders.HABIT) to Instant.ofEpochMilli(alarm.triggerAtMs).atZone(java.time.ZoneId.systemDefault())
+        }
+        assertEquals(mapOf(habit.id to today.atTime(20, 0), other.id to today.plusDays(1).atTime(7, 45)), times.mapValues { it.value.toLocalDateTime() })
+
+        mine().forEach { ReminderReceiver().onReceive(app, it.second) }
+        assertEquals(setOf(habit.title, other.title), titles().toSet())
+        app.journal.color(habit.id, today, habit.levels[0].id)
+        assertEquals(listOf(other.title), titles())
+        app.journal.color(other.id, today, EXEMPT)
+        assertTrue(titles().isEmpty())
+        mine().forEach { ReminderReceiver().onReceive(app, it.second) }
+        assertTrue(titles().isEmpty())
+
+        // Désactiver annule l'alarme ; une habitude supprimée ne sonne plus.
+        app.journal.save(app.journal.find(habit.id)!!.copy(reminder = null))
+        val left = mine().single().second
+        app.journal.color(other.id, today, null)
+        app.journal.delete(other.id)
+        ReminderReceiver().onReceive(app, left)
+        assertTrue(titles().isEmpty())
+    }
+
     @Test fun `le double widget a deux alertes et ouvre le bon onglet`() {
         val page = templates()[0]
         val habit = habitIdeas()[0]
@@ -493,6 +616,13 @@ class JournalTest {
                 .map { !view.findViewById<View>(it).contentDescription.startsWith("Ouvrir") }
         }
         assertEquals(listOf(true, true), state("double-1"))
+        // Réduit à une seule case de l'écran d'accueil (60 dp environ).
+        PairWidget.build(app).apply(app, FrameLayout(app)).let { view ->
+            val size = View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY)
+            view.measure(size, size)
+            view.layout(0, 0, 120, 120)
+            shoot(view, "double-mini")
+        }
         app.journal.color(page.id, today, page.levels[0].id)
         assertEquals(listOf(false, true), state("double-2"))
         app.journal.color(habit.id, today, habit.levels[0].id)
@@ -525,35 +655,41 @@ class JournalTest {
         assertEquals("Ouvrir le journal", state("jour-fait"))
     }
 
-    @Test fun `le widget colorie aujourd'hui et rappuyer efface`() {
-        val page = templates()[1]
-        app.journal.save(page)
-        val manager = AppWidgetManager.getInstance(app)
-        val id = shadowOf(manager).createWidget(TrackerWidget::class.java, R.layout.widget)
-        TrackerWidget.assign(app, id, page.id)
-        fun tap(i: Int) {
-            val host = TrackerWidget.build(app, id, 340, 260).apply(app, FrameLayout(app))
-            val row = host.findViewById<LinearLayout>(R.id.swatches)
-            assertEquals(page.levels.size, row.childCount)
-            row.getChildAt(i).findViewById<View>(R.id.swatch).performClick()
-            shadowOf(android.os.Looper.getMainLooper()).idle()
+    @Test fun `maintenir et glisser range la liste sans l'ouvrir`() {
+        val habits = habitIdeas().take(4)
+        app.journal.save(templates()[0])
+        habits.forEach(app.journal::save)
+        fun order() = app.journal.trackers.value.filter { it.habit }.map { it.title }
+        val (a, b, c, d) = habits.map { it.title }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Habitudes").performClick()
+            fun drag(title: String, rows: Float, during: () -> Unit = {}) {
+                val node = compose.onNodeWithText(title)
+                val step = node.fetchSemanticsNode().size.height + 12 * app.resources.displayMetrics.density
+                node.performTouchInput {
+                    down(center)
+                    advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+                    repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(0f, rows * step / 10)) }
+                }
+                compose.waitForIdle()
+                during()
+                compose.onNodeWithText(title).performTouchInput { up() }
+                compose.waitForIdle()
+            }
+            drag(a, 2f) { scenario.shoot("s2-glisser") }
+            assertEquals(listOf(b, c, a, d), order())
+            compose.onNodeWithText("Mes habitudes").assertIsDisplayed()
+            drag(d, -3f)
+            assertEquals(listOf(d, b, c, a), order())
+            // Maintenir sans bouger : ni déplacement, ni ouverture.
+            drag(b, 0f)
+            assertEquals(listOf(d, b, c, a), order())
+            compose.onNodeWithText("Mes habitudes").assertIsDisplayed()
+            // Un appui simple ouvre toujours la page.
+            compose.onNodeWithText(b).performClick()
+            compose.onNodeWithContentDescription("Modifier l'habitude").assertIsDisplayed()
+            compose.onNodeWithText("2 sur 4").assertIsDisplayed()
         }
-        tap(2)
-        assertEquals(page.levels[2], app.journal.find(page.id)!!.levelOn(today))
-        tap(0)
-        assertEquals(page.levels[0], app.journal.find(page.id)!!.levelOn(today))
-        tap(0)
-        assertNull(app.journal.find(page.id)!!.levelOn(today))
-    }
-
-    @Test fun `rendu des widgets`() {
-        seed()
-        for ((w, h) in listOf(340 to 260, 340 to 420, 180 to 180)) {
-            val view = TrackerWidget.build(app, 0, w, h).apply(app, FrameLayout(app))
-            fun px(dp: Int) = View.MeasureSpec.makeMeasureSpec(dp * 2, View.MeasureSpec.EXACTLY)
-            view.measure(px(w), px(h))
-            view.layout(0, 0, w * 2, h * 2)
-            shoot(view, "widget-${w}x$h")
-        }
+        assertEquals("Mon humeur", app.journal.trackers.value.single { !it.habit }.title)
     }
 }

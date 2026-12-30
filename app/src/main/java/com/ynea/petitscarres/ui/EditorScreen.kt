@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
@@ -46,19 +49,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ynea.petitscarres.data.EXEMPT_COLOR
+import com.ynea.petitscarres.data.Every
 import com.ynea.petitscarres.data.Level
 import com.ynea.petitscarres.data.MARKERS
+import com.ynea.petitscarres.data.PLANNED
 import com.ynea.petitscarres.data.Tracker
+import com.ynea.petitscarres.reminder.Reminder
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import org.json.JSONObject
 
@@ -68,10 +77,13 @@ private val TrackerSaver = Saver<Tracker, String>(
 )
 
 @Composable
-fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave: (Tracker) -> Unit) {
+fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onDelete: () -> Unit, onSave: (Tracker) -> Unit) {
     var page by rememberSaveable(stateSaver = TrackerSaver) { mutableStateOf(original) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+
+    val deleteLabel = if (original.habit) "Supprimer l'habitude" else "Supprimer le thème"
 
     fun change(id: String, edit: (Level) -> Level) {
         page = page.copy(levels = page.levels.map { if (it.id == id) edit(it) else it })
@@ -137,14 +149,34 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
                     Text("Ajouter une couleur", Modifier.padding(start = 8.dp))
                 }
                 if (page.habit) {
-                    Heading("Jours pas prévus")
-                    Text(
-                        "Leurs cases sont beiges d'avance, sans « ! » ni rappel. Tu peux toujours les changer le jour même." +
-                            if (isNew) "" else " Un changement compte à partir d'aujourd'hui, le passé ne bouge pas.",
-                        color = InkSoft, style = MaterialTheme.typography.bodyMedium,
-                    )
                     val today = LocalDate.now()
-                    WeekDays(page.daysOff.lastOrNull()?.days.orEmpty()) { page = page.withDaysOff(it, today) }
+                    val rule = page.daysOff.lastOrNull()
+                    val every = rule?.every
+                    Heading("Fréquence")
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+                        Choice("Toutes les semaines", every == null, Modifier.weight(1f)) {
+                            if (every != null) page = page.withDaysOff(emptySet(), today)
+                        }
+                        Choice("De temps en temps", every != null, Modifier.weight(1f)) {
+                            if (every == null) page = page.withDaysOff(emptySet(), today, Every(3, ChronoUnit.WEEKS))
+                        }
+                    }
+                    if (every == null) {
+                        Hint("Touche les jours jamais prévus : leurs cases seront beiges d'avance, sans « ! » ni rappel.")
+                        WeekDays(rule?.days.orEmpty()) { page = page.withDaysOff(it, today) }
+                    } else {
+                        EveryPicker(every) { page = page.withDaysOff(emptySet(), today, it) }
+                    }
+                    if (!isNew) Hint("Un changement compte à partir d'aujourd'hui, le passé ne bouge pas.")
+                }
+                if (page.habit) {
+                    val context = LocalContext.current
+                    val general = remember { Reminder(context.applicationContext, habits = true) }
+                    Box(Modifier.height(4.dp))
+                    ReminderFields(
+                        "Rappel à part", "Une notification rien que pour elle, à son heure.",
+                        Reminder.Settings(page.reminder != null, page.reminder ?: general.settings.time), general,
+                    ) { page = page.copy(reminder = it.time.takeIf { _ -> it.on }) }
                 }
                 Heading("Petit dessin")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -163,6 +195,11 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
                         ) { DoodleIcon(doodle.key, Modifier.size(38.dp)) }
                     }
                 }
+                if (!isNew) {
+                    TextButton({ deleting = true }, Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp)) {
+                        Text(deleteLabel, color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 Box(Modifier.height(8.dp))
             }
             InkButton(
@@ -176,6 +213,20 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
         }
     }
 
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(if (page.habit) "Supprimer cette habitude ?" else "Supprimer ce thème ?") },
+            text = {
+                val squares = original.entries.values.count { it != PLANNED }
+                Text("« ${original.title} » et ses $squares cases coloriées seront supprimés pour de bon.")
+            },
+            confirmButton = {
+                TextButton(onDelete) { Text(deleteLabel, color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ deleting = false }) { Text("Garder") } },
+        )
+    }
     page.levels.find { it.id == picking }?.let { level ->
         ColorDialog(level.color, onDismiss = { picking = null }) { color ->
             change(level.id) { it.copy(color = color) }
@@ -192,6 +243,51 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
             confirmButton = { TextButton({ remove(level.id); removing = null }) { Text("Retirer la couleur") } },
             dismissButton = { TextButton({ removing = null }) { Text("Garder") } },
         )
+    }
+}
+
+@Composable
+private fun Hint(text: String) = Text(text, color = InkSoft, style = MaterialTheme.typography.bodyMedium)
+
+/** Un choix parmi plusieurs, dans le même style que les jours. */
+@Composable
+private fun Choice(text: String, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.heightIn(min = 48.dp).clip(shape)
+            .background(if (chosen) PaperShade else Paper)
+            .border(if (chosen) 2.dp else 1.dp, if (chosen) Espresso else MaterialTheme.colorScheme.outlineVariant, shape)
+            .selectable(chosen, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge) }
+}
+
+private val UNITS = listOf(ChronoUnit.DAYS to "jours", ChronoUnit.WEEKS to "semaines", ChronoUnit.MONTHS to "mois")
+
+/** « toutes les 3 semaines », « chaque mois »… */
+fun everyText(every: Every): String {
+    val week = every.unit == ChronoUnit.WEEKS
+    val unit = UNITS.first { it.first == every.unit }.second
+    return if (every.count == 1) "Chaque " + (if (every.unit == ChronoUnit.MONTHS) unit else unit.removeSuffix("s"))
+    else (if (week) "Toutes les " else "Tous les ") + "${every.count} $unit"
+}
+
+@Composable
+private fun EveryPicker(every: Every, onChange: (Every) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(everyText(every), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        IconButton({ onChange(every.copy(count = every.count - 1)) }, enabled = every.count > 1) {
+            Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, "Diminuer")
+        }
+        IconButton({ onChange(every.copy(count = every.count + 1)) }, enabled = every.count < 99) {
+            Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Augmenter")
+        }
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        UNITS.forEach { (unit, label) ->
+            Choice(label, unit == every.unit, Modifier.weight(1f)) { onChange(every.copy(unit = unit)) }
+        }
     }
 }
 

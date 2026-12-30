@@ -1,6 +1,5 @@
 package com.ynea.petitscarres.ui
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,13 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,13 +52,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ynea.petitscarres.MainActivity
 import com.ynea.petitscarres.data.EXEMPT
 import com.ynea.petitscarres.data.JournalStore
-import com.ynea.petitscarres.data.PLANNED
 import com.ynea.petitscarres.data.Tracker
 import com.ynea.petitscarres.data.blankHabit
 import com.ynea.petitscarres.data.blankTracker
 import com.ynea.petitscarres.data.habitIdeas
 import com.ynea.petitscarres.data.templates
-import com.ynea.petitscarres.widget.TrackerWidget
 import java.time.LocalDate
 import org.json.JSONObject
 
@@ -119,6 +113,10 @@ fun JournalRoot(store: JournalStore, requested: String?, onRequestHandled: () ->
                         original,
                         isNew = store.find(original.id) == null,
                         onClose = { draft = null },
+                        onDelete = {
+                            open(null)
+                            store.delete(original.id)
+                        },
                         onSave = {
                             // Les cases ont pu changer depuis le widget pendant l'édition.
                             store.save(it.copy(entries = store.find(it.id)?.entries ?: it.entries))
@@ -164,6 +162,7 @@ fun JournalRoot(store: JournalStore, requested: String?, onRequestHandled: () ->
                                     habits, pages, today,
                                     onOpen = { open(it.id) },
                                     onCheck = { page, levelId -> store.color(page.id, today, levelId) },
+                                    onMove = store::move,
                                     onAdd = { adding = true },
                                 )
                             }
@@ -183,6 +182,7 @@ private fun HomeScreen(
     today: LocalDate,
     onOpen: (Tracker) -> Unit,
     onCheck: (Tracker, String?) -> Unit,
+    onMove: (String, Int) -> Unit,
     onAdd: () -> Unit,
 ) =
     Column(Modifier.fillMaxSize()) {
@@ -197,14 +197,14 @@ private fun HomeScreen(
                 }
                 ReminderButton(habits)
             }
-            pages.forEach { page ->
+            ReorderableColumn(pages, onMove) { page, modifier, still ->
                 if (habits) {
                     TrackerRow(
-                        page, habitTotal(page, today.year),
-                        end = { TodayCheck(page, today) { onCheck(page, it) } },
-                    ) { onOpen(page) }
+                        page, nextTime(page, today)?.replaceFirstChar { it.uppercase() } ?: habitTotal(page, today.year),
+                        modifier, end = { TodayCheck(page, today) { if (still()) onCheck(page, it) } },
+                    ) { if (still()) onOpen(page) }
                 } else {
-                    TrackerRow(page, end = { TodaySquare(page, today) }) { onOpen(page) }
+                    TrackerRow(page, modifier = modifier, end = { TodaySquare(page, today) }) { if (still()) onOpen(page) }
                 }
             }
         }
@@ -274,7 +274,6 @@ private fun ThemeScreen(
     onHome: () -> Unit,
     onEdit: (Tracker) -> Unit,
 ) {
-    val context = LocalContext.current
     val count = trackers.size
     // Le défilement part du milieu d'une très longue bande où les thèmes se répètent.
     val loops = count > 1
@@ -286,16 +285,12 @@ private fun ThemeScreen(
     var year by rememberSaveable { mutableIntStateOf(today.year) }
     var openTracker by rememberSaveable { mutableStateOf<String?>(null) }
     var openDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
-    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         HorizontalPager(pager, Modifier.weight(1f)) { page ->
-            val index = page % count
-            val tracker = trackers[index]
+            val tracker = trackers[page % count]
             TrackerPage(
                 tracker, year, today,
-                canMoveLeft = index > 0,
-                canMoveRight = index < trackers.lastIndex,
                 onHome = onHome,
                 onYear = { year = it },
                 onDay = { openTracker = tracker.id; openDay = it },
@@ -304,17 +299,6 @@ private fun ThemeScreen(
                     year = today.year
                 },
                 onEdit = { onEdit(tracker) },
-                onMove = { store.move(tracker.id, it) },
-                onDelete = { deleting = tracker.id },
-                onWidget = {
-                    if (!TrackerWidget.requestPin(context, tracker.id)) {
-                        Toast.makeText(
-                            context,
-                            "Appuie longuement sur ton écran d'accueil, puis Widgets, pour l'ajouter.",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                },
             )
         }
         BottomBar(trackers[current], current, count)
@@ -328,22 +312,6 @@ private fun ThemeScreen(
             onDay = { openDay = it; year = it.year },
             onPick = { store.color(sheetTracker.id, sheetDay, it) },
             onDismiss = { openDay = null },
-        )
-    }
-
-    trackers.find { it.id == deleting }?.let { tracker ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(if (tracker.habit) "Supprimer cette habitude ?" else "Supprimer ce thème ?") },
-            text = {
-                Text("« ${tracker.title} » et ses ${tracker.entries.values.count { it != PLANNED }} cases coloriées seront supprimés pour de bon.")
-            },
-            confirmButton = {
-                TextButton({ onHome(); store.delete(tracker.id) }) {
-                    Text(if (tracker.habit) "Supprimer l'habitude" else "Supprimer le thème", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton({ deleting = null }) { Text("Garder") } },
         )
     }
 }

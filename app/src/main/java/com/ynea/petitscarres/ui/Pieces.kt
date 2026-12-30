@@ -36,11 +36,12 @@ fun Swatch(color: Int, size: Dp, modifier: Modifier = Modifier) {
 fun TrackerRow(
     tracker: Tracker,
     detail: String? = null,
+    modifier: Modifier = Modifier,
     end: @Composable () -> Unit = {},
     onClick: () -> Unit,
 ) = Surface(
     onClick = onClick,
-    modifier = Modifier.fillMaxWidth(),
+    modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(16.dp),
     color = Paper,
 ) {

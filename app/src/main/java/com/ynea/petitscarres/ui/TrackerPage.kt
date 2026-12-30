@@ -27,9 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,22 +59,19 @@ import com.ynea.petitscarres.data.Tracker
 import com.ynea.petitscarres.render.GridLayout
 import com.ynea.petitscarres.render.GridPainter
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun TrackerPage(
     tracker: Tracker,
     year: Int,
     today: LocalDate,
-    canMoveLeft: Boolean,
-    canMoveRight: Boolean,
     onHome: () -> Unit,
     onYear: (Int) -> Unit,
     onDay: (LocalDate) -> Unit,
     onToday: (String?) -> Unit,
     onEdit: () -> Unit,
-    onMove: (Int) -> Unit,
-    onDelete: () -> Unit,
-    onWidget: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     // Cases carrées aussi grandes que possible, en laissant la légende visible dessous.
     // Estimation : une réponse longue occupe sa propre ligne, les courtes vont par trois.
@@ -102,8 +97,8 @@ fun TrackerPage(
                 },
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Box(Modifier.align(Alignment.CenterEnd)) {
-                PageMenu(if (tracker.habit) "l'habitude" else "le thème", canMoveLeft, canMoveRight, onEdit, onMove, onDelete, onWidget)
+            IconButton(onEdit, Modifier.align(Alignment.CenterEnd)) {
+                Icon(Icons.Default.Edit, if (tracker.habit) "Modifier l'habitude" else "Modifier le thème")
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -184,9 +179,15 @@ private fun HabitToday(tracker: Tracker, year: Int, today: LocalDate, onToday: (
         }
     }
     Text(
-        habitTotal(tracker, year).orEmpty(), Modifier.padding(top = 4.dp),
+        listOfNotNull(habitTotal(tracker, year), nextTime(tracker, today)).joinToString(" · "), Modifier.padding(top = 4.dp),
         color = InkSoft, style = MaterialTheme.typography.bodySmall,
     )
+}
+
+/** « prochaine fois le 20 janvier », pour une habitude à fréquence. */
+fun nextTime(tracker: Tracker, today: LocalDate): String? = tracker.nextDue(today)?.let {
+    if (it == today) "c'est le moment"
+    else "prochaine fois le " + it.format(DateTimeFormatter.ofPattern("d MMMM", Locale.FRENCH))
 }
 
 /** « 12 fois en 2026 », ou null tant que rien n'est fait. */
@@ -229,36 +230,12 @@ private fun YearGrid(
             .semantics { contentDescription = "Grille $year, ${colors.size} jours coloriés" }
             .pointerInput(year, label) {
                 detectTapGestures { p ->
-                    GridLayout.fit(size.width.toFloat(), size.height.toFloat(), label, landscape = false)
+                    GridLayout.fit(size.width.toFloat(), size.height.toFloat(), label)
                         .dateAt(p.x, p.y, year)?.let(tap)
                 }
             },
     ) {
-        val grid = GridLayout.fit(size.width, size.height, label, landscape = false)
+        val grid = GridLayout.fit(size.width, size.height, label)
         drawIntoCanvas { painter.draw(it.nativeCanvas, grid, year, colors, today, fresh, stroke.value) }
-    }
-}
-
-@Composable
-private fun PageMenu(
-    page: String,
-    canMoveLeft: Boolean,
-    canMoveRight: Boolean,
-    onEdit: () -> Unit,
-    onMove: (Int) -> Unit,
-    onDelete: () -> Unit,
-    onWidget: () -> Unit,
-) = Box {
-    var open by remember { mutableStateOf(false) }
-    IconButton({ open = true }) { Icon(Icons.Default.MoreVert, "Options de la page") }
-    DropdownMenu(open, { open = false }) {
-        @Composable
-        fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
-            DropdownMenuItem({ Text(text) }, { open = false; action() }, enabled = enabled)
-        item("Modifier $page", action = onEdit)
-        item("Mettre en widget", action = onWidget)
-        item("Déplacer avant", canMoveLeft) { onMove(-1) }
-        item("Déplacer après", canMoveRight) { onMove(1) }
-        item("Supprimer $page", action = onDelete)
     }
 }

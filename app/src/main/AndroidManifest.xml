@@ -28,26 +28,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".widget.WidgetConfigActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity>
-
-        <receiver
-            android:name=".widget.TrackerWidget"
-            android:exported="true"
-            android:label="@string/widget_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/tracker_widget" />
-        </receiver>
-
         <receiver
             android:name=".widget.DayWidget"
             android:exported="true"
@@ -72,9 +52,9 @@
                 android:resource="@xml/pair_widget" />
         </receiver>
 
-        <!-- Séparé et non exporté : seule l'app peut colorier une case. -->
+        <!-- Remet les widgets à zéro à minuit. -->
         <receiver
-            android:name=".widget.WidgetActionReceiver"
+            android:name=".widget.NewDayReceiver"
             android:exported="false" />
 
         <receiver

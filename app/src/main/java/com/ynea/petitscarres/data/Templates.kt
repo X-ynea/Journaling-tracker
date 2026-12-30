@@ -1,5 +1,8 @@
 package com.ynea.petitscarres.data
 
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
 /** Couleurs proposées dans le sélecteur de couleurs. */
 val MARKERS: List<Int> = listOf(
     0xFFF0604D, 0xFFF58A69, 0xFFFAB184, 0xFFF7BC38, 0xFFFADB66, 0xFFD9C08B,
@@ -58,6 +61,8 @@ fun habitIdeas(): List<Tracker> = listOf(
     habit("Un verre d'eau au réveil", "goutte", 0xFF3F9BD8),
     habit("Ranger 5 minutes", "plante", 0xFF3DB0A0),
     habit("M'étirer 2 minutes", "haltere", 0xFFF58A69),
+    habit("Arroser mes plantes", "arrosoir", 0xFF4F8F5B)
+        .withDaysOff(emptySet(), LocalDate.now(), Every(1, ChronoUnit.WEEKS)),
     habit("Téléphone loin du lit", "lune", 0xFF7B66C4),
     habit("Un moment rien que pour moi", "tasse", 0xFFEE7A9E),
 )
