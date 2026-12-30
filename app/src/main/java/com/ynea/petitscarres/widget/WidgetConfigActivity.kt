@@ -50,7 +50,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Quel thème sur ton écran d'accueil ?", style = MaterialTheme.typography.headlineMedium)
+                        Text("Quelle page sur ton écran d'accueil ?", style = MaterialTheme.typography.headlineMedium)
                         trackers.forEach { tracker ->
                             TrackerRow(tracker) {
                                 TrackerWidget.assign(this@WidgetConfigActivity, id, tracker.id)

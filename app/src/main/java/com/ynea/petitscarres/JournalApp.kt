@@ -11,14 +11,14 @@ class JournalApp : Application() {
     val store by lazy {
         JournalStore(File(filesDir, "journal.json")) {
             refreshWidgets(this)
-            Reminder(this).dismissIfDone()
+            Reminder.all(this).forEach { it.dismissIfDone() }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         // Android oublie les alarmes d'une app arrêtée de force : on la remet à chaque lancement.
-        Reminder(this).schedule()
+        Reminder.all(this).forEach { it.schedule() }
     }
 }
 

@@ -31,9 +31,14 @@ fun Swatch(color: Int, size: Dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size).background(Color(color), shape).border(1.dp, edge, shape))
 }
 
-/** Un thème résumé en une ligne : dessin, titre, couleurs, et [end] à droite. */
+/** Une page résumée en une ligne : dessin, titre, [detail] ou couleurs, et [end] à droite. */
 @Composable
-fun TrackerRow(tracker: Tracker, end: @Composable () -> Unit = {}, onClick: () -> Unit) = Surface(
+fun TrackerRow(
+    tracker: Tracker,
+    detail: String? = null,
+    end: @Composable () -> Unit = {},
+    onClick: () -> Unit,
+) = Surface(
     onClick = onClick,
     modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(16.dp),
@@ -50,10 +55,23 @@ fun TrackerRow(tracker: Tracker, end: @Composable () -> Unit = {}, onClick: () -
                 tracker.title, style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                tracker.levels.take(10).forEach { Swatch(it.color, 14.dp) }
+            if (detail != null) {
+                Text(detail, color = InkSoft, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    tracker.levels.take(if (tracker.habit) 1 else 10).forEach { Swatch(it.color, 14.dp) }
+                }
             }
         }
         end()
     }
 }
+
+/** La case du jour : pleine de sa couleur, ou vide. */
+@Composable
+fun DaySquare(color: Int?, size: Dp, modifier: Modifier = Modifier) =
+    if (color != null) Swatch(color, size, modifier) else EmptySquare(size, modifier)
+
+@Composable
+private fun EmptySquare(size: Dp, modifier: Modifier = Modifier) =
+    Box(modifier.size(size).border(1.5.dp, InkSoft.copy(alpha = 0.6f), RoundedCornerShape(size / 4)))

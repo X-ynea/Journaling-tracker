@@ -28,11 +28,17 @@ class JournalStore(private val file: File, private val onChange: () -> Unit = {}
 
     fun delete(id: String) = update { list -> list.filterNot { it.id == id } }
 
+    /** Déplace une page parmi celles de son onglet : les thèmes et les habitudes ne se mélangent pas. */
     fun move(id: String, by: Int) = update { list ->
-        val from = list.indexOfFirst { it.id == id }
-        val to = from + by
-        if (from < 0 || to !in list.indices) list
-        else list.toMutableList().apply { add(to, removeAt(from)) }
+        val page = list.find { it.id == id }
+        val siblings = list.filter { it.habit == page?.habit }
+        val target = siblings.getOrNull(siblings.indexOf(page) + by)
+        if (page == null || target == null) list
+        else list.toMutableList().apply {
+            val to = indexOf(target)
+            remove(page)
+            add(to, page)
+        }
     }
 
     /** [levelId] null efface la case. */

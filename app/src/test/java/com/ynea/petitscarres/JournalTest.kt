@@ -29,14 +29,25 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.ynea.petitscarres.data.EXEMPT
 import com.ynea.petitscarres.data.JournalStore
 import com.ynea.petitscarres.data.Level
+import com.ynea.petitscarres.data.Tracker
+import com.ynea.petitscarres.data.habitIdeas
 import com.ynea.petitscarres.data.templates
 import com.ynea.petitscarres.reminder.Reminder
 import com.ynea.petitscarres.reminder.ReminderReceiver
 import com.ynea.petitscarres.render.GridLayout
+import com.ynea.petitscarres.ui.habitTotal
 import com.ynea.petitscarres.widget.DayWidget
+import com.ynea.petitscarres.widget.PairWidget
 import com.ynea.petitscarres.widget.TrackerWidget
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,12 +59,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
-import java.io.File
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZonedDateTime
-import kotlin.random.Random
 
 /** Les images sont écrites dans app/build/captures pour contrôle visuel. */
 @RunWith(RobolectricTestRunner::class)
@@ -250,17 +255,173 @@ class JournalTest {
 
             // Réordonner garde le thème affiché ; le supprimer ramène à l'accueil.
             compose.onNodeWithText("Mes nuits").performClick()
-            compose.onNodeWithContentDescription("Options du thème").performClick()
+            compose.onNodeWithContentDescription("Options de la page").performClick()
             compose.onNodeWithText("Déplacer avant").performClick()
             compose.waitForIdle()
             assertEquals(2, app.journal.trackers.value.indexOfFirst { it.id == extra.id })
             compose.onNodeWithText("Mes nuits").assertIsDisplayed()
             compose.onNodeWithText("3 sur 4").assertIsDisplayed()
-            compose.onNodeWithContentDescription("Options du thème").performClick()
+            compose.onNodeWithContentDescription("Options de la page").performClick()
             compose.onNodeWithText("Supprimer le thème").performClick()
             compose.onNodeWithText("Supprimer le thème").performClick()
             compose.onNodeWithText("Mon journal").assertIsDisplayed()
             assertNull(app.journal.find(extra.id))
+        }
+    }
+
+    @Test fun `un journal d'avant les habitudes reste un journal`() {
+        val page = templates()[0].copy(entries = mapOf(today to "x"))
+        val old = page.toJson().apply { remove("habit") }
+        assertEquals(page, Tracker.fromJson(old))
+        val habit = habitIdeas()[0]
+        assertEquals(habit, Tracker.fromJson(habit.toJson()))
+    }
+
+    @Test fun `deplacer une page saute celles de l'autre onglet`() {
+        val store = JournalStore(File(app.filesDir, "ordre.json"))
+        val (a, b) = templates()
+        val (x, y) = habitIdeas()
+        listOf(a, x, y, b).forEach(store::save)
+        fun order() = store.trackers.value.map { it.id }
+        store.move(b.id, -1)
+        assertEquals(listOf(b, a, x, y).map { it.id }, order())
+        store.move(b.id, 1)
+        assertEquals(listOf(a, b, x, y).map { it.id }, order())
+        store.move(x.id, -1)
+        assertEquals(listOf(a, b, x, y).map { it.id }, order())
+    }
+
+    @Test fun `ajouter une habitude puis colorier et effacer`() {
+        seed()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Habitudes").performClick()
+            scenario.shoot("h1-vide")
+            compose.onNodeWithText("Lire une page").performClick()
+            scenario.shoot("h2-editeur")
+            compose.onNodeWithText("Ajouter l'habitude").performClick()
+            compose.waitForIdle()
+            val id = app.journal.trackers.value.single { it.habit }.id
+            fun days() = app.journal.find(id)!!.entries.keys
+            compose.onNodeWithText("Fait aujourd'hui").performClick()
+            compose.waitForIdle()
+            assertEquals(setOf(today), days())
+
+            // Un an de cases irrégulières, pour voir la page remplie.
+            val random = Random(7)
+            val level = app.journal.find(id)!!.levels[0].id
+            (0L until today.dayOfYear).filter { it == 0L || random.nextInt(5) < 3 }
+                .forEach { app.journal.color(id, today.minusDays(it), if (it % 4 == 1L) EXEMPT else level) }
+            scenario.shoot("h3-page")
+            app.journal.save(habitIdeas()[0])
+            compose.onNodeWithContentDescription("Retour à l'accueil").performClick()
+            compose.onNodeWithText("Mes habitudes").assertIsDisplayed()
+            scenario.shoot("h4-accueil")
+            compose.onNodeWithContentDescription("Lire une page, fait aujourd'hui").performClick()
+            compose.waitForIdle()
+            assertTrue(today !in days())
+            compose.onNodeWithText("Mes habitudes").assertIsDisplayed()
+            compose.onNodeWithText("Journal").performClick()
+            compose.onNodeWithText("Mon humeur").assertIsDisplayed()
+            compose.onNodeWithText("Lire une page").assertDoesNotExist()
+            scenario.shoot("h5-journal")
+        }
+        val view = TrackerWidget.build(app, 0, 340, 260).apply(app, FrameLayout(app))
+        assertTrue(view.findViewById<View>(R.id.page).contentDescription.startsWith("Mon humeur"))
+    }
+
+    @Test fun `les deux rappels sont independants`() {
+        val page = templates()[0]
+        val habit = habitIdeas()[0]
+        app.journal.save(page)
+        app.journal.save(habit)
+        val manager = app.getSystemService(NotificationManager::class.java)
+        val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
+        fun texts() = shadowOf(manager).allNotifications.map { it.extras.getString(Notification.EXTRA_TEXT) }
+        fun rings() = alarms.scheduledAlarms.map { shadowOf(it.operation).savedIntent.action }
+        fun ring() = listOf(Reminder.ACTION_RING, Reminder.ACTION_RING_HABITS)
+            .forEach { ReminderReceiver().onReceive(app, Intent(it)) }
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithText("Habitudes").performClick()
+            compose.onNodeWithContentDescription("Régler le rappel").performClick()
+            compose.onNodeWithText("Rappel des habitudes").performClick()
+            compose.waitForIdle()
+            shoot(ShadowDialog.getLatestDialog().window!!.decorView, "h6-rappel")
+        }
+        assertTrue(Reminder(app, habits = true).settings.on)
+        assertTrue(!Reminder(app).settings.on)
+        assertEquals(listOf(Reminder.ACTION_RING_HABITS), rings())
+        ring()
+        assertEquals(listOf("Si tu en as envie : ${habit.title}"), texts())
+
+        Reminder(app).update(Reminder.Settings(true, LocalTime.of(20, 30)))
+        assertEquals(setOf(Reminder.ACTION_RING, Reminder.ACTION_RING_HABITS), rings().toSet())
+        ring()
+        assertEquals(2, texts().size)
+        app.journal.color(habit.id, today, habit.levels[0].id)
+        assertEquals(listOf("À colorier : Mon humeur"), texts())
+    }
+
+    @Test fun `un jour pas prevu ne reclame rien et ne compte pas`() {
+        val habit = habitIdeas()[0]
+        app.journal.save(habit)
+        fun current() = app.journal.find(habit.id)!!
+        fun alert() = !PairWidget.build(app).apply(app, FrameLayout(app))
+            .findViewById<View>(R.id.habits).contentDescription.startsWith("Ouvrir")
+        val manager = app.getSystemService(NotificationManager::class.java)
+        Reminder(app, habits = true).update(Reminder.Settings(true, LocalTime.of(20, 30)))
+        ReminderReceiver().onReceive(app, Intent(Reminder.ACTION_RING_HABITS))
+        assertEquals(1, shadowOf(manager).allNotifications.size)
+        assertTrue(alert())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Habitudes").performClick()
+            compose.onNodeWithText(habit.title).performClick()
+            compose.onNodeWithText("Pas prévu").performClick()
+            scenario.shoot("h7-exempt")
+            assertEquals(EXEMPT, current().levelOn(today)?.id)
+            assertTrue(!current().doneOn(today))
+            assertNull(habitTotal(current(), today.year))
+            assertTrue(!alert())
+            assertTrue(shadowOf(manager).allNotifications.isEmpty())
+
+            // Finalement fait : depuis l'accueil, un appui remplace « pas prévu ».
+            compose.onNodeWithContentDescription("Retour à l'accueil").performClick()
+            scenario.shoot("h8-accueil")
+            compose.onNodeWithContentDescription("${habit.title}, fait aujourd'hui").performClick()
+            compose.waitForIdle()
+            assertTrue(current().doneOn(today))
+            assertEquals("1 fois en ${today.year}", habitTotal(current(), today.year))
+        }
+    }
+
+    @Test fun `le double widget a deux alertes et ouvre le bon onglet`() {
+        val page = templates()[0]
+        val habit = habitIdeas()[0]
+        app.journal.save(page)
+        app.journal.save(habit)
+        fun state(name: String): List<Boolean> {
+            val view = PairWidget.build(app).apply(app, FrameLayout(app))
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(150, View.MeasureSpec.EXACTLY),
+            )
+            view.layout(0, 0, 300, 150)
+            shoot(view, name)
+            return listOf(R.id.day, R.id.habits)
+                .map { !view.findViewById<View>(it).contentDescription.startsWith("Ouvrir") }
+        }
+        assertEquals(listOf(true, true), state("double-1"))
+        app.journal.color(page.id, today, page.levels[0].id)
+        assertEquals(listOf(false, true), state("double-2"))
+        app.journal.color(habit.id, today, habit.levels[0].id)
+        assertEquals(listOf(false, false), state("double-3"))
+        app.journal.color(page.id, today, null)
+        assertEquals(listOf(true, false), state("double-4"))
+
+        for ((target, title) in listOf(MainActivity.HABITS to "Mes habitudes", MainActivity.JOURNAL to "Mon journal")) {
+            ActivityScenario.launch<MainActivity>(MainActivity.intent(app, target)).use {
+                compose.onNodeWithText(title).assertIsDisplayed()
+            }
         }
     }
 

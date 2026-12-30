@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.ynea.petitscarres.MainActivity
 import com.ynea.petitscarres.R
 import com.ynea.petitscarres.journal
 import com.ynea.petitscarres.widget.openApp
@@ -16,17 +17,20 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
-/** Rappel quotidien : ses réglages, sa programmation et sa notification. */
-class Reminder(private val context: Context) {
+/**
+ * Rappel quotidien : ses réglages, sa programmation et sa notification.
+ * Le journal et les habitudes ([habits]) ont chacun le leur, indépendants.
+ */
+class Reminder(private val context: Context, private val habits: Boolean = false) {
     data class Settings(val on: Boolean, val time: LocalTime)
 
-    private val prefs = context.getSharedPreferences("reminder", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(if (habits) "reminder_habits" else "reminder", Context.MODE_PRIVATE)
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
     val settings: Settings
         get() = Settings(
             on = prefs.getBoolean("on", false),
-            time = LocalTime.ofSecondOfDay(prefs.getInt("minute", 21 * 60) * 60L),
+            time = LocalTime.ofSecondOfDay(prefs.getInt("minute", (if (habits) 20 else 21) * 60) * 60L),
         )
 
     /** Vrai si l'utilisateur a bloqué les notifications de l'app dans Android. */
@@ -44,7 +48,7 @@ class Reminder(private val context: Context) {
     fun schedule(now: ZonedDateTime = ZonedDateTime.now()) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val ring = PendingIntent.getBroadcast(
-            context, 0, Intent(context, ReminderReceiver::class.java).setAction(ACTION_RING),
+            context, 0, Intent(context, ReminderReceiver::class.java).setAction(if (habits) ACTION_RING_HABITS else ACTION_RING),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val settings = settings
@@ -60,7 +64,7 @@ class Reminder(private val context: Context) {
 
     private fun missing(): List<String> {
         val today = LocalDate.now()
-        return context.journal.trackers.value.filter { it.levelOn(today) == null }.map { it.title }
+        return context.journal.trackers.value.filter { it.habit == habits && it.levelOn(today) == null }.map { it.title }
     }
 
     /** Affiche le rappel, sauf si la journée est déjà remplie. */
@@ -68,44 +72,55 @@ class Reminder(private val context: Context) {
         val missing = missing()
         if (!settings.on || missing.isEmpty()) return
         notifications.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Rappel du jour", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(
+                channel, if (habits) "Rappel des habitudes" else "Rappel du jour",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ),
         )
-        fun builder() = Notification.Builder(context, CHANNEL)
+        fun builder() = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(0xFF3F9BD8.toInt())
-            .setContentTitle("Et ta journée ?")
-            .setContentIntent(openApp(context, null))
+            .setColor((if (habits) 0xFF7B66C4 else 0xFF3F9BD8).toInt())
+            .setContentTitle(if (habits) "Un petit moment pour toi ?" else "Et ta journée ?")
+            .setContentIntent(openApp(context, if (habits) MainActivity.HABITS else MainActivity.JOURNAL))
             .setAutoCancel(true)
-        val text = "À colorier : " + missing.joinToString(", ")
+        val text = (if (habits) "Si tu en as envie : " else "À colorier : ") + missing.joinToString(", ")
         notifications.notify(
-            ID,
+            id,
             builder()
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 // Les noms des thèmes sont personnels : masqués si l'écran verrouillé cache le contenu.
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setPublicVersion(builder().setContentText("Ton journal t'attend.").build())
+                .setPublicVersion(builder().setContentText(if (habits) "Tes habitudes, si tu en as envie." else "Ton journal t'attend.").build())
                 .build(),
         )
     }
 
     /** Retire le rappel affiché une fois que tout est rempli. */
     fun dismissIfDone() {
-        if (missing().isEmpty()) notifications.cancel(ID)
+        if (missing().isEmpty()) notifications.cancel(id)
     }
+
+    private val channel = if (habits) "reminder_habits" else "reminder"
+    private val id = if (habits) 2 else 1
 
     companion object {
         const val ACTION_RING = "com.ynea.petitscarres.RING"
-        private const val CHANNEL = "reminder"
-        private const val ID = 1
+        const val ACTION_RING_HABITS = "com.ynea.petitscarres.RING_HABITS"
+
+        /** Les deux rappels : journal, puis habitudes. */
+        fun all(context: Context) = listOf(Reminder(context), Reminder(context, habits = true))
     }
 }
 
 /** Reçoit l'alarme, et reprogramme après un redémarrage, une mise à jour ou un changement d'heure. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val reminder = Reminder(context.applicationContext)
-        if (intent.action == Reminder.ACTION_RING) reminder.ring()
-        reminder.schedule()
+        val app = context.applicationContext
+        when (intent.action) {
+            Reminder.ACTION_RING -> Reminder(app).ring()
+            Reminder.ACTION_RING_HABITS -> Reminder(app, habits = true).ring()
+        }
+        Reminder.all(app).forEach { it.schedule() }
     }
 }

@@ -50,9 +50,9 @@ import java.time.LocalTime
 
 /** Cloche de l'accueil : affiche l'heure du rappel s'il est actif, et ouvre son réglage. */
 @Composable
-fun ReminderButton(modifier: Modifier = Modifier) {
+fun ReminderButton(habits: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val reminder = remember { Reminder(context.applicationContext) }
+    val reminder = remember { Reminder(context.applicationContext, habits) }
     var settings by remember { mutableStateOf(reminder.settings) }
     var open by rememberSaveable { mutableStateOf(false) }
 
@@ -62,7 +62,7 @@ fun ReminderButton(modifier: Modifier = Modifier) {
     }
     if (open) {
         ReminderSheet(
-            settings, reminder,
+            habits, settings, reminder,
             onChange = {
                 reminder.update(it)
                 settings = it
@@ -74,6 +74,7 @@ fun ReminderButton(modifier: Modifier = Modifier) {
 
 @Composable
 private fun ReminderSheet(
+    habits: Boolean,
     settings: Reminder.Settings,
     reminder: Reminder,
     onChange: (Reminder.Settings) -> Unit,
@@ -105,9 +106,10 @@ private fun ReminderSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text("Rappel du jour", style = MaterialTheme.typography.headlineMedium)
+                    Text(if (habits) "Rappel des habitudes" else "Rappel du jour", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "Une notification s'il te reste un thème à colorier.",
+                        if (habits) "Une notification s'il reste une habitude à colorier."
+                        else "Une notification s'il te reste un thème à colorier.",
                         color = InkSoft, style = MaterialTheme.typography.bodyMedium,
                     )
                 }

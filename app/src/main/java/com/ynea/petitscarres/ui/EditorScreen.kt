@@ -75,7 +75,10 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
             Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(Icons.Default.Close, "Fermer sans enregistrer") }
                 Text(
-                    if (isNew) "Nouveau thème" else "Modifier le thème",
+                    when {
+                        page.habit -> if (isNew) "Nouvelle habitude" else "Modifier l'habitude"
+                        else -> if (isNew) "Nouveau thème" else "Modifier le thème"
+                    },
                     Modifier.weight(1f).padding(start = 6.dp),
                     style = MaterialTheme.typography.headlineMedium,
                 )
@@ -87,10 +90,17 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
                 val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 OutlinedTextField(
                     page.title, { page = page.copy(title = it) }, Modifier.fillMaxWidth(),
-                    label = { Text("Nom du thème") }, singleLine = true, keyboardOptions = sentences,
+                    label = { Text(if (page.habit) "Nom de l'habitude" else "Nom du thème") }, singleLine = true, keyboardOptions = sentences,
                 )
-                Heading("Couleurs")
-                page.levels.forEach { level ->
+                Heading(if (page.habit) "Couleur" else "Couleurs")
+                if (page.habit) {
+                    val level = page.levels.first()
+                    Box(
+                        Modifier.size(56.dp).clickable(onClickLabel = "Changer la couleur") { picking = level.id }
+                            .semantics { contentDescription = "Couleur de l'habitude" },
+                        contentAlignment = Alignment.Center,
+                    ) { Swatch(level.color, 46.dp) }
+                } else page.levels.forEach { level ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(48.dp).clickable(onClickLabel = "Changer la couleur") { picking = level.id }
@@ -108,7 +118,7 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
                         ) { Icon(Icons.Default.Close, "Retirer ${level.label}") }
                     }
                 }
-                TextButton({
+                if (!page.habit) TextButton({
                     val used = page.levels.map { it.color }
                     val level = Level("", MARKERS.firstOrNull { it !in used } ?: MARKERS.first())
                     page = page.copy(levels = page.levels + level)
@@ -136,7 +146,7 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
                 Box(Modifier.height(8.dp))
             }
             InkButton(
-                if (isNew) "Ajouter au journal" else "Enregistrer",
+                if (!isNew) "Enregistrer" else if (page.habit) "Ajouter l'habitude" else "Ajouter au journal",
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                 enabled = page.title.isNotBlank(),
             ) {

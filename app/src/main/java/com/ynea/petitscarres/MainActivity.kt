@@ -15,7 +15,7 @@ import com.ynea.petitscarres.ui.JournalRoot
 import com.ynea.petitscarres.ui.JournalTheme
 
 class MainActivity : ComponentActivity() {
-    /** Page demandée par le widget ; remise à null une fois affichée. */
+    /** Page ou onglet demandé par un widget ou un rappel ; remise à null une fois affichée. */
     private var requested by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +39,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_TRACKER = "tracker"
+
+        /** À la place d'un identifiant de page : ouvre un onglet de l'accueil. */
+        const val JOURNAL = "@journal"
+        const val HABITS = "@habitudes"
 
         fun intent(context: Context, trackerId: String?): Intent =
             Intent(context, MainActivity::class.java)

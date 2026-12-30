@@ -33,6 +33,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ynea.petitscarres.R
+import com.ynea.petitscarres.data.EXEMPT
 import com.ynea.petitscarres.data.Tracker
 import com.ynea.petitscarres.render.GridLayout
 import com.ynea.petitscarres.render.GridPainter
@@ -79,9 +81,9 @@ fun TrackerPage(
     // Cases carrées aussi grandes que possible, en laissant la légende visible dessous.
     // Estimation : une réponse longue occupe sa propre ligne, les courtes vont par trois.
     val (long, short) = tracker.levels.partition { it.label.length > 13 }
-    val legendRows = long.size + (short.size + 2) / 3
+    val legend = if (tracker.habit) 82.dp else ((long.size + (short.size + 2) / 3) * 35).dp
     val gutter = 18.dp
-    val cell = minOf((maxHeight - 125.dp - (legendRows * 35).dp) / 31, (maxWidth - gutter - 24.dp) / 12)
+    val cell = minOf((maxHeight - 125.dp - legend) / 31, (maxWidth - gutter - 24.dp) / 12)
         .coerceIn(15.5.dp, 26.dp)
 
     Column(
@@ -101,7 +103,7 @@ fun TrackerPage(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Box(Modifier.align(Alignment.CenterEnd)) {
-                PageMenu(canMoveLeft, canMoveRight, onEdit, onMove, onDelete, onWidget)
+                PageMenu(if (tracker.habit) "l'habitude" else "le thème", canMoveLeft, canMoveRight, onEdit, onMove, onDelete, onWidget)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -118,7 +120,9 @@ fun TrackerPage(
             tracker, year, today, onDay,
             Modifier.offset(x = -gutter / 2).size(cell * 12 + gutter, cell * 31 + 17.dp),
         )
-        FlowRow(
+        if (tracker.habit) {
+            HabitToday(tracker, year, today, onToday)
+        } else FlowRow(
             Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
         ) {
@@ -147,6 +151,47 @@ fun TrackerPage(
         }
     }
 }
+
+/** « Fait » ou « Pas prévu » pour aujourd'hui. Un simple total : ni série ni pourcentage à perdre. */
+@Composable
+private fun HabitToday(tracker: Tracker, year: Int, today: LocalDate, onToday: (String?) -> Unit) {
+    val current = tracker.levelOn(today)?.id
+    FlowRow(
+        Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        tracker.levels.forEach { level ->
+            val chosen = level.id == current
+            Surface(
+                checked = chosen,
+                onCheckedChange = { onToday(if (it) level.id else null) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (chosen) PaperShade else Paper,
+                contentColor = Ink,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DaySquare(level.color.takeIf { chosen }, 26.dp)
+                    Text(
+                        if (level.id == EXEMPT) level.label else "Fait aujourd'hui",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
+        }
+    }
+    Text(
+        habitTotal(tracker, year).orEmpty(), Modifier.padding(top = 4.dp),
+        color = InkSoft, style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** « 12 fois en 2026 », ou null tant que rien n'est fait. */
+fun habitTotal(tracker: Tracker, year: Int): String? =
+    tracker.countOf(tracker.levels.first().id, year).takeIf { it > 0 }?.let { "$it fois en $year" }
 
 @Composable
 private fun YearGrid(
@@ -197,6 +242,7 @@ private fun YearGrid(
 
 @Composable
 private fun PageMenu(
+    page: String,
     canMoveLeft: Boolean,
     canMoveRight: Boolean,
     onEdit: () -> Unit,
@@ -205,15 +251,15 @@ private fun PageMenu(
     onWidget: () -> Unit,
 ) = Box {
     var open by remember { mutableStateOf(false) }
-    IconButton({ open = true }) { Icon(Icons.Default.MoreVert, "Options du thème") }
+    IconButton({ open = true }) { Icon(Icons.Default.MoreVert, "Options de la page") }
     DropdownMenu(open, { open = false }) {
         @Composable
         fun item(text: String, enabled: Boolean = true, action: () -> Unit) =
             DropdownMenuItem({ Text(text) }, { open = false; action() }, enabled = enabled)
-        item("Modifier le thème", action = onEdit)
+        item("Modifier $page", action = onEdit)
         item("Mettre en widget", action = onWidget)
         item("Déplacer avant", canMoveLeft) { onMove(-1) }
         item("Déplacer après", canMoveRight) { onMove(1) }
-        item("Supprimer le thème", action = onDelete)
+        item("Supprimer $page", action = onDelete)
     }
 }
