@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package com.ynea.petitscarres.ui
 
 import androidx.compose.foundation.background
@@ -7,10 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -179,22 +177,7 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onDelet
                     ) { page = page.copy(reminder = it.time.takeIf { _ -> it.on }) }
                 }
                 Heading("Petit dessin")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DOODLES.forEach { doodle ->
-                        val chosen = doodle.key == page.doodle
-                        Box(
-                            Modifier.size(58.dp)
-                                .border(
-                                    if (chosen) 2.dp else 1.dp,
-                                    if (chosen) Espresso else MaterialTheme.colorScheme.outlineVariant,
-                                    RoundedCornerShape(14.dp),
-                                )
-                                .selectable(chosen, role = Role.RadioButton) { page = page.copy(doodle = doodle.key) }
-                                .semantics { contentDescription = doodle.label },
-                            contentAlignment = Alignment.Center,
-                        ) { DoodleIcon(doodle.key, Modifier.size(38.dp)) }
-                    }
-                }
+                DoodlePicker(page.doodle) { page = page.copy(doodle = it) }
                 if (!isNew) {
                     TextButton({ deleting = true }, Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp)) {
                         Text(deleteLabel, color = MaterialTheme.colorScheme.error)
@@ -364,3 +347,30 @@ private fun Mixer(label: String, value: Float, range: ClosedFloatingPointRange<F
         Text(label, Modifier.weight(0.3f), style = MaterialTheme.typography.bodyMedium)
         Slider(value, onChange, Modifier.weight(0.7f).semantics { contentDescription = label }, valueRange = range)
     }
+
+/** Les dessins, en colonnes égales sur toute la largeur : au moins 6, davantage sur grand écran. */
+@Composable
+private fun DoodlePicker(selected: String, onPick: (String) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = (maxWidth / 72.dp).toInt().coerceAtLeast(6)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        DOODLES.chunked(columns).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                line.forEach { doodle ->
+                    val chosen = doodle.key == selected
+                    Box(
+                        Modifier.weight(1f).aspectRatio(1f)
+                            .border(
+                                if (chosen) 2.dp else 1.dp,
+                                if (chosen) Espresso else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(14.dp),
+                            )
+                            .selectable(chosen, role = Role.RadioButton) { onPick(doodle.key) }
+                            .semantics { contentDescription = doodle.label },
+                        contentAlignment = Alignment.Center,
+                    ) { DoodleIcon(doodle.key, Modifier.fillMaxSize(0.66f)) }
+                }
+                repeat(columns - line.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+}

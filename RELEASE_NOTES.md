@@ -11,3 +11,4 @@ Un journal « une case par jour » : une page par sujet, tes couleurs, un widget
 - Le crayon ouvre directement la modification, et le bouton pour supprimer est en bas de cette page
 - Dans les listes, maintiens une ligne puis glisse-la pour la ranger
 - Le grand widget avec la grille de l'année est retiré
+- Les petits dessins sont alignés sur toute la largeur
