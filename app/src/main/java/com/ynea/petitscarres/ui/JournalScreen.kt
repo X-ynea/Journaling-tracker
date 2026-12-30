@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ynea.petitscarres.MainActivity
 import com.ynea.petitscarres.data.EXEMPT
 import com.ynea.petitscarres.data.JournalStore
+import com.ynea.petitscarres.data.PLANNED
 import com.ynea.petitscarres.data.Tracker
 import com.ynea.petitscarres.data.blankHabit
 import com.ynea.petitscarres.data.blankTracker
@@ -335,7 +336,7 @@ private fun ThemeScreen(
             onDismissRequest = { deleting = null },
             title = { Text(if (tracker.habit) "Supprimer cette habitude ?" else "Supprimer ce thème ?") },
             text = {
-                Text("« ${tracker.title} » et ses ${tracker.entries.size} cases coloriées seront supprimés pour de bon.")
+                Text("« ${tracker.title} » et ses ${tracker.entries.values.count { it != PLANNED }} cases coloriées seront supprimés pour de bon.")
             },
             confirmButton = {
                 TextButton({ onHome(); store.delete(tracker.id) }) {

@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ynea.petitscarres.data.EXEMPT
 import com.ynea.petitscarres.data.Tracker
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -109,6 +110,6 @@ fun DayChoices(
         }
     }
     if (current != null) {
-        TextButton({ onPick(null) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Effacer cette case") }
+        TextButton({ onPick(null) }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (current == EXEMPT) "Finalement, c'est prévu" else "Effacer cette case") }
     }
 }

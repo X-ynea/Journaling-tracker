@@ -142,7 +142,7 @@ class TrackerWidget : AppWidgetProvider() {
             GridPainter(context.resources.getFont(R.font.lora), label, density).draw(
                 canvas,
                 GridLayout.fit(width, height - titleHeight, label, landscape = wDp > hDp),
-                today.year, tracker.colors(), today,
+                today.year, tracker.colors(today.year), today,
             )
             return bitmap
         }
@@ -182,7 +182,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
             COLOR -> {
                 val levelId = intent.getStringExtra(LEVEL)
                 val today = LocalDate.now()
-                val already = context.journal.find(trackerId)?.entries?.get(today) == levelId
+                val already = context.journal.find(trackerId)?.levelOn(today)?.id == levelId
                 // Rappuyer sur la couleur choisie efface la case.
                 context.journal.color(trackerId, today, if (already) null else levelId)
                 refreshWidgets(context)

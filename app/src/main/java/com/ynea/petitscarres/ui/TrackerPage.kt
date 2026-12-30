@@ -207,7 +207,7 @@ private fun YearGrid(
     val painter = remember(label, density) {
         GridPainter(context.resources.getFont(R.font.lora), label, density.density)
     }
-    val colors = remember(tracker) { tracker.colors() }
+    val colors = remember(tracker, year) { tracker.colors(year) }
     val tap by rememberUpdatedState(onDay)
 
     // La dernière case coloriée apparaît en grandissant.
@@ -224,10 +224,9 @@ private fun YearGrid(
         }
     }
 
-    val filled = tracker.entries.keys.count { it.year == year }
     Canvas(
         modifier
-            .semantics { contentDescription = "Grille $year, $filled jours coloriés" }
+            .semantics { contentDescription = "Grille $year, ${colors.size} jours coloriés" }
             .pointerInput(year, label) {
                 detectTapGestures { p ->
                     GridLayout.fit(size.width.toFloat(), size.height.toFloat(), label, landscape = false)

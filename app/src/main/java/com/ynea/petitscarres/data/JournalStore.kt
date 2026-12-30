@@ -43,14 +43,7 @@ class JournalStore(private val file: File, private val onChange: () -> Unit = {}
 
     /** [levelId] null efface la case. */
     fun color(trackerId: String, date: LocalDate, levelId: String?) = update { list ->
-        list.map { t ->
-            when {
-                t.id != trackerId -> t
-                levelId == null -> t.copy(entries = t.entries - date)
-                t.levels.none { it.id == levelId } -> t
-                else -> t.copy(entries = t.entries + (date to levelId))
-            }
-        }
+        list.map { if (it.id == trackerId) it.colored(date, levelId) else it }
     }
 
     @Synchronized

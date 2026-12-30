@@ -43,8 +43,11 @@ fun templates(): List<Tracker> = listOf(
 private fun habit(title: String, doodle: String, color: Long) =
     Tracker(
         title, doodle, habit = true,
-        levels = listOf(Level("Fait", color.toInt()), Level("Pas prévu", 0xFFD8CDBF.toInt(), EXEMPT)),
+        levels = listOf(Level("Fait", color.toInt()), Level("Pas prévu", EXEMPT_COLOR, EXEMPT)),
     )
+
+/** Beige discret des jours « pas prévu ». */
+const val EXEMPT_COLOR = 0xFFD8CDBF.toInt()
 
 fun blankHabit() = habit("", "etoile", 0xFF72BD63)
 

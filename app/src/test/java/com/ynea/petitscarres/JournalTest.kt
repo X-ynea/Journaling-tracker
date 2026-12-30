@@ -29,6 +29,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.ynea.petitscarres.data.DaysOff
 import com.ynea.petitscarres.data.EXEMPT
 import com.ynea.petitscarres.data.JournalStore
 import com.ynea.petitscarres.data.Level
@@ -43,6 +44,7 @@ import com.ynea.petitscarres.widget.DayWidget
 import com.ynea.petitscarres.widget.PairWidget
 import com.ynea.petitscarres.widget.TrackerWidget
 import java.io.File
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -392,6 +394,86 @@ class JournalTest {
             assertTrue(current().doneOn(today))
             assertEquals("1 fois en ${today.year}", habitTotal(current(), today.year))
         }
+    }
+
+    @Test fun `les jours jamais prevus suivent leur regle sans toucher au passe`() {
+        val monday = LocalDate.of(2026, 6, 1)
+        val saturday = monday.plusDays(5)
+        val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+        val habit = habitIdeas()[0].withDaysOff(weekend, monday)
+        fun Tracker.on(date: LocalDate) = levelOn(date)?.id
+        assertNull(habit.on(saturday.minusWeeks(1)))
+        assertNull(habit.on(monday))
+        assertEquals(EXEMPT, habit.on(saturday))
+        assertEquals(EXEMPT, habit.on(saturday.plusYears(1).with(DayOfWeek.SUNDAY)))
+
+        // Le jour même : fait, effacé (la règle revient), puis remis à faire.
+        val fait = habit.levels[0].id
+        val made = habit.colored(saturday, fait)
+        assertTrue(made.doneOn(saturday))
+        assertEquals(EXEMPT, made.colored(saturday, null).on(saturday))
+        val planned = habit.colored(saturday, null)
+        assertNull(planned.on(saturday))
+        assertNull(planned.pruned().on(saturday))
+        assertEquals(EXEMPT, planned.colored(saturday, EXEMPT).on(saturday))
+
+        // Nouvelle règle le lundi 15 : le week-end précédent reste beige, les suivants non.
+        val change = monday.plusWeeks(2)
+        val next = habit.withDaysOff(setOf(DayOfWeek.MONDAY), change)
+        assertEquals(EXEMPT, next.on(saturday))
+        assertEquals(EXEMPT, next.on(change.minusDays(1)))
+        assertEquals(EXEMPT, next.on(change))
+        assertNull(next.on(saturday.plusWeeks(2)))
+        assertEquals(habit, next.withDaysOff(weekend, change))
+        assertEquals(next, Tracker.fromJson(next.toJson()))
+        assertEquals(emptyList<DaysOff>(), Tracker.fromJson(habit.toJson().apply { remove("daysOff") }).daysOff)
+    }
+
+    @Test fun `regler les jours jamais prevus dans l'habitude`() {
+        val name = today.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.FRENCH)
+        fun alert() = !PairWidget.build(app).apply(app, FrameLayout(app))
+            .findViewById<View>(R.id.habits).contentDescription.startsWith("Ouvrir")
+        fun current() = app.journal.trackers.value.single()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText("Habitudes").performClick()
+            compose.onNodeWithText("Lire une page").performClick()
+            compose.onNodeWithContentDescription(name).performClick()
+            scenario.shoot("h9-jours")
+            compose.onNodeWithText("Ajouter l'habitude").performClick()
+            compose.waitForIdle()
+            assertEquals(EXEMPT, current().levelOn(today)?.id)
+            assertTrue(!alert())
+            // Exceptionnellement à faire aujourd'hui.
+            compose.onNodeWithText("Pas prévu").performClick()
+            compose.waitForIdle()
+            assertNull(current().levelOn(today))
+            assertTrue(alert())
+            compose.onNodeWithText("Fait aujourd'hui").performClick()
+            compose.waitForIdle()
+            assertTrue(current().doneOn(today))
+            scenario.shoot("h10-page")
+
+            compose.onNodeWithContentDescription("Options de la page").performClick()
+            compose.onNodeWithText("Modifier l'habitude").performClick()
+            scenario.shoot("h11-modifier")
+            compose.onNodeWithContentDescription(name).performClick()
+            compose.onNodeWithText("Enregistrer").performClick()
+            compose.waitForIdle()
+            assertTrue(current().daysOff.isEmpty())
+            assertTrue(current().doneOn(today))
+        }
+        // Une année type, week-ends exclus depuis mars puis seulement le mercredi depuis septembre.
+        val year = 2026
+        app.journal.save(
+            current().copy(
+                entries = emptyMap(),
+                daysOff = listOf(
+                    DaysOff(LocalDate.of(year, 3, 1), setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)),
+                    DaysOff(LocalDate.of(year, 9, 1), setOf(DayOfWeek.WEDNESDAY)),
+                ),
+            ),
+        )
+        ActivityScenario.launch<MainActivity>(MainActivity.intent(app, current().id)).use { it.shoot("h12-regles") }
     }
 
     @Test fun `le double widget a deux alertes et ouvre le bon onglet`() {

@@ -2,6 +2,7 @@
 
 package com.ynea.petitscarres.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,14 +44,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.ynea.petitscarres.data.EXEMPT_COLOR
 import com.ynea.petitscarres.data.Level
 import com.ynea.petitscarres.data.MARKERS
 import com.ynea.petitscarres.data.Tracker
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import org.json.JSONObject
 
 private val TrackerSaver = Saver<Tracker, String>(
@@ -126,6 +136,16 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
                     Icon(Icons.Default.Add, null)
                     Text("Ajouter une couleur", Modifier.padding(start = 8.dp))
                 }
+                if (page.habit) {
+                    Heading("Jours pas prévus")
+                    Text(
+                        "Leurs cases sont beiges d'avance, sans « ! » ni rappel. Tu peux toujours les changer le jour même." +
+                            if (isNew) "" else " Un changement compte à partir d'aujourd'hui, le passé ne bouge pas.",
+                        color = InkSoft, style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val today = LocalDate.now()
+                    WeekDays(page.daysOff.lastOrNull()?.days.orEmpty()) { page = page.withDaysOff(it, today) }
+                }
                 Heading("Petit dessin")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     DOODLES.forEach { doodle ->
@@ -174,6 +194,29 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onSave:
         )
     }
 }
+
+/** Les sept jours de la semaine, à choisir librement. */
+@Composable
+private fun WeekDays(chosen: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) =
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        DayOfWeek.entries.forEach { day ->
+            val on = day in chosen
+            val shape = RoundedCornerShape(12.dp)
+            Box(
+                Modifier.weight(1f).height(48.dp).clip(shape)
+                    .background(if (on) Color(EXEMPT_COLOR) else Paper)
+                    .border(if (on) 2.dp else 1.dp, if (on) Espresso else MaterialTheme.colorScheme.outlineVariant, shape)
+                    .toggleable(on, role = Role.Checkbox) { onChange(if (it) chosen + day else chosen - day) }
+                    .semantics { contentDescription = day.getDisplayName(TextStyle.FULL, Locale.FRENCH) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    day.getDisplayName(TextStyle.NARROW, Locale.FRENCH), Modifier.clearAndSetSemantics { },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+    }
 
 @Composable
 private fun Heading(text: String) =
