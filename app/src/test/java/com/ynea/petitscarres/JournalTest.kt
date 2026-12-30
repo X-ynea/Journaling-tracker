@@ -1,7 +1,11 @@
 package com.ynea.petitscarres
 
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -28,6 +32,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.ynea.petitscarres.data.JournalStore
 import com.ynea.petitscarres.data.Level
 import com.ynea.petitscarres.data.templates
+import com.ynea.petitscarres.reminder.Reminder
+import com.ynea.petitscarres.reminder.ReminderReceiver
 import com.ynea.petitscarres.render.GridLayout
 import com.ynea.petitscarres.widget.DayWidget
 import com.ynea.petitscarres.widget.TrackerWidget
@@ -43,7 +49,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
 import kotlin.random.Random
 
 /** Les images sont écrites dans app/build/captures pour contrôle visuel. */
@@ -146,6 +155,50 @@ class JournalTest {
             val after = app.journal.trackers.value.single()
             assertEquals(mapOf(LocalDate.of(today.year, 3, 5) to page.levels[1].id), after.entries)
         }
+    }
+
+    @Test fun `le rappel se regle et ne sonne que s'il reste a remplir`() {
+        val page = templates()[0]
+        app.journal.save(page)
+        val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
+        val manager = app.getSystemService(NotificationManager::class.java)
+        fun ringAlarm() = alarms.scheduledAlarms.filter {
+            shadowOf(it.operation).savedIntent.action == Reminder.ACTION_RING
+        }
+        fun ring() = ReminderReceiver().onReceive(app, Intent(Reminder.ACTION_RING))
+        assertTrue(ringAlarm().isEmpty())
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.shoot("0-accueil")
+            compose.onNodeWithContentDescription("Régler le rappel").performClick()
+            compose.onNodeWithText("Rappel du jour").performClick()
+            compose.waitForIdle()
+            shoot(ShadowDialog.getLatestDialog().window!!.decorView, "8-rappel")
+            assertTrue(Reminder(app).settings.on)
+            compose.onNodeWithText("Heure").performClick()
+            compose.waitForIdle()
+            shoot(ShadowDialog.getLatestDialog().window!!.decorView, "9-heure")
+        }
+
+        val reminder = Reminder(app)
+        val noon = ZonedDateTime.now().with(LocalTime.NOON)
+        fun next() = Instant.ofEpochMilli(ringAlarm().single().triggerAtMs).atZone(noon.zone)
+        reminder.update(Reminder.Settings(true, LocalTime.of(20, 30)))
+        reminder.schedule(noon)
+        assertEquals(noon.with(LocalTime.of(20, 30)), next())
+        reminder.schedule(noon.withHour(21))
+        assertEquals(noon.with(LocalTime.of(20, 30)).plusDays(1), next())
+
+        ring()
+        val shown = shadowOf(manager).allNotifications.single()
+        assertEquals("À colorier : Mon humeur", shown.extras.getString(Notification.EXTRA_TEXT))
+        app.journal.color(page.id, today, page.levels[0].id)
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+        ring()
+        assertTrue(shadowOf(manager).allNotifications.isEmpty())
+
+        reminder.update(Reminder.Settings(false, LocalTime.of(20, 30)))
+        assertTrue(ringAlarm().isEmpty())
     }
 
     @Test fun `la legende colorie aujourd'hui`() {

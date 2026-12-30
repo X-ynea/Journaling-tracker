@@ -6,6 +6,7 @@ et un widget pour colorier la journée depuis l'écran d'accueil.
 - `data/` : pages, légendes et cases, enregistrées dans un fichier JSON sur le téléphone
 - `render/GridPainter.kt` : dessin de la grille, partagé par l'app et le widget
 - `ui/` : écrans Compose
+- `reminder/` : rappel quotidien (alarme exacte ; à justifier auprès de Google pour le Play Store)
 - `widget/` : widget et choix de sa page
 
 ## Compiler

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -142,9 +141,12 @@ private fun HomeScreen(trackers: List<Tracker>, today: LocalDate, onOpen: (Track
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.padding(top = 20.dp, bottom = 8.dp)) {
-                Text("Mon journal", style = MaterialTheme.typography.headlineLarge)
-                Text(dayName(today), color = InkSoft)
+            Row(Modifier.padding(top = 20.dp, bottom = 8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Mon journal", style = MaterialTheme.typography.headlineLarge)
+                    Text(dayName(today), color = InkSoft)
+                }
+                ReminderButton()
             }
             trackers.forEach { tracker ->
                 TrackerRow(tracker, end = { TodaySquare(tracker, today) }) { onOpen(tracker) }
@@ -219,11 +221,7 @@ private fun ThemeScreen(
                 },
             )
         }
-        BottomBar(trackers[current], current, count) {
-            openTracker = trackers[current].id
-            openDay = today
-            year = today.year
-        }
+        BottomBar(trackers[current], current, count)
     }
 
     val sheetTracker = trackers.find { it.id == openTracker }
@@ -255,22 +253,15 @@ private fun ThemeScreen(
 }
 
 @Composable
-private fun BottomBar(tracker: Tracker, index: Int, count: Int, onToday: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    DoodleIcon(tracker.doodle, Modifier.size(48.dp), InkSoft)
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        InkButton("Colorier aujourd'hui", onClick = onToday)
+private fun BottomBar(tracker: Tracker, index: Int, count: Int) =
+    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 6.dp)) {
+        DoodleIcon(tracker.doodle, Modifier.size(44.dp), InkSoft)
         Text(
             "${index + 1} sur $count",
+            Modifier.align(Alignment.Center),
             color = InkSoft, fontStyle = FontStyle.Italic, style = MaterialTheme.typography.bodySmall,
         )
     }
-    // Équilibre le dessin pour garder le bouton centré.
-    Spacer(Modifier.size(48.dp))
-}
 
 @Composable
 private fun NewTheme(first: Boolean, onBack: () -> Unit, onPick: (Tracker) -> Unit) {

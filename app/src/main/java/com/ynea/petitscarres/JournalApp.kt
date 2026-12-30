@@ -3,12 +3,22 @@ package com.ynea.petitscarres
 import android.app.Application
 import android.content.Context
 import com.ynea.petitscarres.data.JournalStore
+import com.ynea.petitscarres.reminder.Reminder
 import com.ynea.petitscarres.widget.refreshWidgets
 import java.io.File
 
 class JournalApp : Application() {
     val store by lazy {
-        JournalStore(File(filesDir, "journal.json")) { refreshWidgets(this) }
+        JournalStore(File(filesDir, "journal.json")) {
+            refreshWidgets(this)
+            Reminder(this).dismissIfDone()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Android oublie les alarmes d'une app arrêtée de force : on la remet à chaque lancement.
+        Reminder(this).schedule()
     }
 }
 

@@ -43,6 +43,7 @@ private fun text(size: Int, weight: Int = 400) = TextStyle(
 fun JournalTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = lightColorScheme(
         primary = Espresso, onPrimary = Paper,
+        primaryContainer = Espresso, onPrimaryContainer = Paper,
         secondaryContainer = PaperShade, onSecondaryContainer = Ink,
         background = Linen, onBackground = Ink,
         surface = Linen, onSurface = Ink,
@@ -53,6 +54,7 @@ fun JournalTheme(content: @Composable () -> Unit) = MaterialTheme(
         error = Color(0xFFB3382C),
     ),
     typography = Typography(
+        displayLarge = text(50, 600), displayMedium = text(42, 600),
         headlineLarge = text(28, 600), headlineMedium = text(23, 600), headlineSmall = text(19, 600),
         titleLarge = text(20, 600), titleMedium = text(16, 600),
         bodyLarge = text(16), bodyMedium = text(14), bodySmall = text(12),
