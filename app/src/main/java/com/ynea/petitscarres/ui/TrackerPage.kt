@@ -227,7 +227,9 @@ private fun YearGrid(
 
     Canvas(
         modifier
-            .semantics { contentDescription = "Grille $year, ${colors.size} jours coloriés" }
+            .semantics { 
+                contentDescription = "Grille $year, ${colors.size} jours coloriés, ${tracker.notes.keys.count { it.year == year }} annotés"
+            }
             .pointerInput(year, label) {
                 detectTapGestures { p ->
                     GridLayout.fit(size.width.toFloat(), size.height.toFloat(), label)
@@ -236,6 +238,6 @@ private fun YearGrid(
             },
     ) {
         val grid = GridLayout.fit(size.width, size.height, label)
-        drawIntoCanvas { painter.draw(it.nativeCanvas, grid, year, colors, today, fresh, stroke.value) }
+        drawIntoCanvas { painter.draw(it.nativeCanvas, grid, year, colors, today, tracker.notes.keys, fresh, stroke.value) }
     }
 }

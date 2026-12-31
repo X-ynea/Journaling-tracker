@@ -119,7 +119,8 @@ fun JournalRoot(store: JournalStore, requested: String?, onRequestHandled: () ->
                         },
                         onSave = {
                             // Les cases ont pu changer depuis le widget pendant l'édition.
-                            store.save(it.copy(entries = store.find(it.id)?.entries ?: it.entries))
+                            val saved = store.find(it.id) ?: it
+                            store.save(it.copy(entries = saved.entries, notes = saved.notes))
                             open(it.id)
                         },
                     )
@@ -311,6 +312,7 @@ private fun ThemeScreen(
             sheetTracker, sheetDay, today,
             onDay = { openDay = it; year = it.year },
             onPick = { store.color(sheetTracker.id, sheetDay, it) },
+            onNote = { day, text -> store.note(sheetTracker.id, day, text) },
             onDismiss = { openDay = null },
         )
     }

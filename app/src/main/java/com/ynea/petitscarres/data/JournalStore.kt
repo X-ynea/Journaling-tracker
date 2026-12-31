@@ -46,6 +46,10 @@ class JournalStore(private val file: File, private val onChange: () -> Unit = {}
         list.map { if (it.id == trackerId) it.colored(date, levelId) else it }
     }
 
+    fun note(trackerId: String, date: LocalDate, text: String) = update { list ->
+        list.map { if (it.id == trackerId) it.noted(date, text) else it }
+    }
+
     @Synchronized
     private fun update(change: (List<Tracker>) -> List<Tracker>) {
         val next = change(state.value)

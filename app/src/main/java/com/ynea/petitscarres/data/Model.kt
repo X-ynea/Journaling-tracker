@@ -46,6 +46,8 @@ data class Tracker(
     val daysOff: List<DaysOff> = emptyList(),
     /** Heure d'un rappel propre à cette habitude, en plus du rappel général ; null sans rappel propre. */
     val reminder: LocalTime? = null,
+    /** Quelques mots sur un jour. Indépendants de sa couleur : effacer la case ne perd pas le texte. */
+    val notes: Map<LocalDate, String> = emptyMap(),
 ) {
     private val doneDays by lazy { TreeSet(entries.filterValues { it == levels.first().id }.keys) }
 
@@ -97,6 +99,10 @@ data class Tracker(
         else -> copy(entries = entries + (date to levelId))
     }
 
+    /** Un texte vide retire la note. */
+    fun noted(date: LocalDate, text: String): Tracker =
+        copy(notes = if (text.isBlank()) notes - date else notes + (date to text.trim()))
+
     /** Vrai si l'habitude est faite ce jour-là ; un jour « pas prévu » ne compte pas. */
     fun doneOn(date: LocalDate): Boolean = entries[date] == levels.first().id
 
@@ -131,11 +137,14 @@ data class Tracker(
                 .also { o -> rule.every?.let { o.put("every", it.count).put("unit", it.unit.name) } }
         }))
         .put("entries", JSONObject().also { o -> entries.forEach { (d, l) -> o.put(d.toString(), l) } })
+        .put("notes", JSONObject().also { o -> notes.forEach { (d, text) -> o.put(d.toString(), text) } })
 
     companion object {
         fun fromJson(o: JSONObject): Tracker {
             val levels = o.getJSONArray("levels")
             val entries = o.getJSONObject("entries")
+            // Absent des journaux d'avant la 1.9.
+            val notes = o.optJSONObject("notes") ?: JSONObject()
             // Absent des journaux d'avant la 1.6.
             val rules = o.optJSONArray("daysOff") ?: JSONArray()
             return Tracker(
@@ -160,6 +169,9 @@ data class Tracker(
                 },
                 entries = buildMap {
                     entries.keys().forEach { put(LocalDate.parse(it), entries.getString(it)) }
+                },
+                notes = buildMap {
+                    notes.keys().forEach { put(LocalDate.parse(it), notes.getString(it)) }
                 },
             )
         }

@@ -697,6 +697,60 @@ class JournalTest {
         assertEquals("Mon humeur", app.journal.trackers.value.single { !it.habit }.title)
     }
 
+    @Test fun `une note s'ecrit dans la feuille du jour et survit a tout`() {
+        val day = LocalDate.of(today.year, 3, 5)
+        val next = day.plusDays(1)
+        seed()
+        val page = app.journal.trackers.value.first()
+        // Quelques notes sur des couleurs variées, pour la capture.
+        (1..12).forEach { app.journal.note(page.id, LocalDate.of(today.year, it, 10 + it), "x") }
+        fun notes() = app.journal.find(page.id)!!.notes
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText(page.title).performClick()
+            fun touch() {
+                val density = app.resources.displayMetrics.density
+                compose.onNode(hasContentDescription("Grille", substring = true)).performTouchInput {
+                    val cell = GridLayout.fit(width.toFloat(), height.toFloat(), 9.5f * density).cell(3, 5)
+                    click(androidx.compose.ui.geometry.Offset(cell.centerX(), cell.centerY()))
+                }
+            }
+            fun field() = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            touch()
+            field().performTextInput("Pique-nique au parc")
+            compose.waitForIdle()
+            shoot(ShadowDialog.getLatestDialog().window!!.decorView, "n1-feuille")
+            // Changer de jour garde la note du premier et n'en donne pas au second.
+            compose.onNodeWithContentDescription("Jour suivant").performClick()
+            compose.waitForIdle()
+            assertEquals("Pique-nique au parc", notes()[day])
+            field().performTextInput("  Pluie  ")
+            // Choisir une couleur ferme la feuille : les deux sont enregistrées.
+            val level = page.levels[1]
+            compose.onNode(hasText(level.label) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            compose.waitForIdle()
+            assertEquals("Pluie", notes()[next])
+            assertEquals(level.id, app.journal.find(page.id)!!.entries[next])
+            scenario.shoot("n2-grille")
+            // Effacer la case, puis modifier le thème, ne perd pas le texte.
+            app.journal.color(page.id, next, null)
+            compose.onNodeWithContentDescription("Modifier le thème").performClick()
+            compose.onNodeWithText("Enregistrer").performClick()
+            compose.waitForIdle()
+            assertEquals("Pluie", notes()[next])
+            assertEquals(14, notes().size)
+            // Relu depuis le fichier.
+            assertEquals(app.journal.find(page.id), Tracker.fromJson(app.journal.find(page.id)!!.toJson()))
+            // Vider le champ retire la note, en quittant l'app sans fermer la feuille.
+            touch()
+            field().performTextReplacement("")
+            compose.waitForIdle()
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+            assertNull(notes()[day])
+        }
+        val old = page.toJson().apply { remove("notes") }
+        assertEquals(page.copy(notes = emptyMap()), Tracker.fromJson(old))
+    }
+
     @Test fun `un code hexa donne exactement cette couleur`() {
         val page = templates()[0].let { it.copy(levels = it.levels.take(4), entries = emptyMap()) }
         app.journal.save(page)

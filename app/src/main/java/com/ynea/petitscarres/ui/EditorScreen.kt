@@ -203,7 +203,10 @@ fun EditorScreen(original: Tracker, isNew: Boolean, onClose: () -> Unit, onDelet
             title = { Text(if (page.habit) "Supprimer cette habitude ?" else "Supprimer ce thème ?") },
             text = {
                 val squares = original.entries.values.count { it != PLANNED }
-                Text("« ${original.title} » et ses $squares cases coloriées seront supprimés pour de bon.")
+                Text(
+                    if (original.notes.isEmpty()) "« ${original.title} » et ses $squares cases coloriées seront supprimés pour de bon."
+                    else "« ${original.title} », ses $squares cases coloriées et ses notes seront supprimés pour de bon.",
+                )
             },
             confirmButton = {
                 TextButton(onDelete) { Text(deleteLabel, color = MaterialTheme.colorScheme.error) }

@@ -72,6 +72,7 @@ class GridPainter(typeface: Typeface, private val labelSize: Float, private val 
         year: Int,
         colors: Map<LocalDate, Int>,
         today: LocalDate,
+        notes: Set<LocalDate> = emptySet(),
         fresh: LocalDate? = null,
         progress: Float = 1f,
     ) {
@@ -88,6 +89,13 @@ class GridPainter(typeface: Typeface, private val labelSize: Float, private val 
                 if (color != null) {
                     if (date == fresh) ((1 - progress) * rect.width() / 2).let { rect.inset(it, it) }
                     drawSquare(canvas, color, radius, outlined = Color.luminance(color) > 0.8f)
+                }
+                if (date in notes) {
+                    // Un point dans le coin, lisible sur une case claire comme foncée.
+                    grid.cell(month, day, rect)
+                    val dark = color != null && Color.luminance(color) < 0.2f
+                    fill.color = if (dark) Color.WHITE else INK
+                    canvas.drawCircle(rect.right - grid.cellW * 0.27f, rect.top + grid.cellW * 0.27f, grid.cellW * 0.09f, fill)
                 }
                 if (date == today) {
                     grid.cell(month, day, rect)
