@@ -10,11 +10,14 @@ import android.graphics.Canvas
 import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -23,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -691,5 +695,36 @@ class JournalTest {
             compose.onNodeWithText("2 sur 4").assertIsDisplayed()
         }
         assertEquals("Mon humeur", app.journal.trackers.value.single { !it.habit }.title)
+    }
+
+    @Test fun `un code hexa donne exactement cette couleur`() {
+        val page = templates()[0].let { it.copy(levels = it.levels.take(4), entries = emptyMap()) }
+        app.journal.save(page)
+        val codes = listOf("D6EBFF", "B5B3FF", "9676FB", "7C1FF2")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.onNodeWithText(page.title).performClick()
+            compose.onNodeWithContentDescription("Modifier le thème").performClick()
+            codes.forEachIndexed { i, code ->
+                compose.onAllNodes(hasClickLabel("Changer la couleur"))[i].performScrollTo().performClick()
+                val field = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                // Un code incomplet ne peut pas être validé.
+                field.performScrollTo().performTextReplacement("#12")
+                compose.onNodeWithText("Utiliser cette couleur").assertIsNotEnabled()
+                // Collé avec son #, en minuscules.
+                field.performTextReplacement("#" + code.lowercase())
+                if (i == 3) {
+                    compose.waitForIdle()
+                    shoot(ShadowDialog.getLatestDialog().window!!.decorView, "h1-hexa")
+                }
+                compose.onNodeWithText("Utiliser cette couleur").performClick()
+            }
+            scenario.shoot("h2-degrade")
+            compose.onNodeWithText("Enregistrer").performClick()
+        }
+        assertEquals(codes, app.journal.find(page.id)!!.levels.map { "%06X".format(it.color and 0xFFFFFF) })
+    }
+
+    private fun hasClickLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher("clic : $label") {
+        it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == label
     }
 }

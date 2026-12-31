@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.ynea.petitscarres.data.EXEMPT_COLOR
 import com.ynea.petitscarres.data.Every
 import com.ynea.petitscarres.data.Level
@@ -301,16 +302,27 @@ private fun WeekDays(chosen: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit)
 private fun Heading(text: String) =
     Text(text, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.headlineSmall)
 
+private fun hexCode(color: Int) = "%06X".format(color and 0xFFFFFF)
+
 @Composable
 fun ColorDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val start = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
     var hue by rememberSaveable { mutableStateOf(start[0]) }
     var saturation by rememberSaveable { mutableStateOf(start[1]) }
     var value by rememberSaveable { mutableStateOf(start[2]) }
-    val color = android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))
+    // Gardée telle quelle : repasser par teinte/intensité/clarté décalerait un code tapé.
+    var color by rememberSaveable { mutableStateOf(initial) }
+    var code by rememberSaveable { mutableStateOf(hexCode(initial)) }
+    fun mix() {
+        color = android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))
+        code = hexCode(color)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.padding(horizontal = 24.dp),
+        // Avec la largeur par défaut, un champ de texte ici fait tourner la mise en page en boucle sous Robolectric.
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Swatch(color, 40.dp)
@@ -331,12 +343,30 @@ fun ColorDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
                     }
                 }
                 Text("Ou mélange la tienne", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleMedium)
-                Mixer("Teinte", hue, 0f..360f) { hue = it }
-                Mixer("Intensité", saturation, 0f..1f) { saturation = it }
-                Mixer("Clarté", value, 0f..1f) { value = it }
+                Mixer("Teinte", hue, 0f..360f) { hue = it; mix() }
+                Mixer("Intensité", saturation, 0f..1f) { saturation = it; mix() }
+                Mixer("Clarté", value, 0f..1f) { value = it; mix() }
+                OutlinedTextField(
+                    code,
+                    { typed ->
+                        code = typed.uppercase().filter { it in "0123456789ABCDEF" }.take(6)
+                        if (code.length == 6) {
+                            color = code.toInt(16) or 0xFF000000.toInt()
+                            val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) }
+                            hue = hsv[0]
+                            saturation = hsv[1]
+                            value = hsv[2]
+                        }
+                    },
+                    Modifier.fillMaxWidth().padding(top = 6.dp),
+                    label = { Text("Code hexa") },
+                    prefix = { Text("#") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+                )
             }
         },
-        confirmButton = { TextButton({ onPick(color) }) { Text("Utiliser ce mélange") } },
+        confirmButton = { TextButton({ onPick(color) }, enabled = code.length == 6) { Text("Utiliser cette couleur") } },
         dismissButton = { TextButton(onDismiss) { Text("Annuler") } },
     )
 }
